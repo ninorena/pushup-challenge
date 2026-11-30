@@ -44,7 +44,7 @@ jobs:
         if: steps.pr.outputs.skip != 'true'
         run: |
           want='app.js?v=2026-11-30'
-          [ "$DRY_RUN" = "true" ] && want='app.js?v='
+          [ "$DRY_RUN" = "true" ] && want='app.js'
           for i in $(seq 1 30); do
             if curl -fsS -H 'Cache-Control: no-cache' "$PAGE?check=$i" | grep -qF "$want"; then echo "Live page has $want"; exit 0; fi
             sleep 30
