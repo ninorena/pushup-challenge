@@ -174,7 +174,6 @@ export function summarize(entries, today, config) {
         name: p.name,
         reps,
         target,
-        percent: target === null ? null : Math.round((100 * reps) / target),
         days,
         steps: stepsFor(reps, target, days.filter(Boolean).length, set, goal),
         goal,

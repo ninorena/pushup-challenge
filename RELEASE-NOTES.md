@@ -10,7 +10,7 @@ Your pushups now move the group up a mountain on the page.
 - The group reaches the top when its steps add up to everyone's targets. Extra sets help a friend get the group there.
 - One rep is one foot of height. The group card shows how many feet you climbed this week. Each Monday, it compares last week's height to a real landmark.
 - New here? Do any pushups on 5 days first. The max-reps test comes after that.
-- The board shows each person's days and percent. Your own reps are on your card.
+- The board shows the steps each person added to the climb. Your own reps are on your card.
 - Logged the wrong number? Tap Undo right after you log.
 - Week 4 of season 1 is Dec 7 to 13. It is a normal week, and your target stays the same. Do a new max-reps test that week.
 
