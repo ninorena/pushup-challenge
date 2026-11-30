@@ -1,0 +1,52 @@
+# One-time release: merge PR #11 at about 3:37am PT on Mon 2026-11-30, after
+# everyone's Sunday ends. Remove this file after the release.
+# Run it by hand with dry_run=true to test every step except the merge.
+name: Release PR 11
+on:
+  schedule:
+    - cron: "37 11 30 11 *" # 11:37 UTC = 3:37am PST. GitHub can start it late.
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Test every step except the merge"
+        default: "true"
+permissions:
+  contents: write
+  pull-requests: write
+  pages: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+      PAGE: https://ninorena.github.io/pushup-challenge/
+    steps:
+      - name: Check the pull request
+        id: pr
+        run: |
+          for i in 1 2 3 4 5 6; do
+            read -r state mergeable < <(gh pr view 11 -R "$REPO" --json state,mergeable -q '.state+" "+.mergeable')
+            echo "PR #11: $state $mergeable"
+            [ "$mergeable" != "UNKNOWN" ] && break
+            sleep 10
+          done
+          if [ "$state" = "MERGED" ]; then echo "Already merged. Nothing to do."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          [ "$state" = "OPEN" ] && [ "$mergeable" = "MERGEABLE" ] || { echo "PR #11 cannot merge: $state $mergeable"; exit 1; }
+      - name: Merge
+        if: steps.pr.outputs.skip != 'true' && env.DRY_RUN != 'true'
+        run: gh pr merge 11 -R "$REPO" --merge
+      - name: Ask Pages to rebuild
+        if: steps.pr.outputs.skip != 'true'
+        run: gh api -X POST "repos/$REPO/pages/builds" --jq '.status'
+      - name: Check the live page
+        if: steps.pr.outputs.skip != 'true'
+        run: |
+          want='app.js?v=2026-11-30'
+          [ "$DRY_RUN" = "true" ] && want='app.js?v='
+          for i in $(seq 1 30); do
+            if curl -fsS -H 'Cache-Control: no-cache' "$PAGE?check=$i" | grep -qF "$want"; then echo "Live page has $want"; exit 0; fi
+            sleep 30
+          done
+          echo "Live page does not have $want after 15 minutes"; exit 1
