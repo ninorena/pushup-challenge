@@ -204,7 +204,6 @@ test("rule 8: a strong week covers another person", () => {
     { name: "Ben", date: "2026-11-10", reps: 65 }, // 50% of 130
   ];
   const w3 = summarize(entries, "2026-11-10", config).weeks[2];
-  assert.equal(w3.members.find((m) => m.name === "Ana").percent, 150);
   assert.equal(w3.members.find((m) => m.name === "Ana").steps, 15);
   assert.equal(w3.steps, 20);
   assert.equal(w3.maxSteps, 20);

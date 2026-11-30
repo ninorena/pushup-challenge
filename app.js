@@ -264,7 +264,7 @@ function mountain(week) {
   return svg;
 }
 
-// The card for the group: the climb, then one row for each person with days and percent.
+// The card for the group: the climb, then one row for each person with the steps they added.
 function renderGroup(week) {
   const box = $("group-body");
   box.replaceChildren();
@@ -283,15 +283,15 @@ function renderGroup(week) {
   const rows = [...week.members].sort((a, b) => (b.name === known) - (a.name === known));
   const list = el("ul", { class: "board" });
   for (const m of rows) {
-    const count = m.days.filter(Boolean).length;
-    let status = "";
-    if (m.percent !== null) status = el("span", { class: m.percent >= 100 ? "good" : "" }, `${m.percent}%`);
-    else if (week.season !== null) status = el("span", { class: "muted small" }, "🌱 first week");
+    const unit = m.steps === 1 ? "step" : "steps";
+    // A person with a target shows steps of their goal. A starter has no goal and shows the steps they added.
+    const text = m.goal > 0 ? `${m.steps} of ${m.goal} steps` : `${week.season !== null ? "🌱 " : ""}${m.steps} ${unit}`;
+    const full = m.goal > 0 ? Math.min(1, m.steps / m.goal) : 0;
     list.append(el(
       "li", {},
       el("span", { class: "who" }, m.name, m.name === known ? el("span", { class: "muted you" }, " (you)") : ""),
-      dots(m.days, `${count} ${count === 1 ? "day" : "days"}`),
-      el("span", { class: "pct" }, status),
+      el("span", { class: m.goal > 0 && m.steps >= m.goal ? "climbed good" : "climbed" }, text),
+      m.goal > 0 ? el("span", { class: "bar", "aria-hidden": "true" }, el("span", { style: `width: ${Math.round(full * 100)}%` })) : "",
     ));
   }
   box.append(list);
@@ -368,7 +368,7 @@ function renderRules() {
     `Most sets are not max sets. An everyday set is about ${Math.round(config.setShare * 100)}% of your test, so you stop with 2 or 3 reps left.`,
     "Weeks run Monday to Sunday. A season is 4 weeks. In week 4, do a new test to set your target for the next season.",
     "You can retest any day. Your new target starts that day. Retest when you move to a harder kind of pushup.",
-    "The board shows the days you logged and your percent of your own target. It does not show reps.",
+    "The board shows the steps each person added to the climb. It does not show reps.",
     "The climb: each set at your set size is one step, and reps add up over the week. A target of 3 sets a day for 5 days is 15 steps. Before your test, each day you log is 3 steps. The summit is every target added up, so extra sets cover a friend.",
     "One rep is one foot. On Monday, the page shows how high the group climbed and a landmark of that height. After 4 weeks, it shows a mountain.",
     "Skip two weeks in a row and you leave the climb until you log again. No penalty.",
