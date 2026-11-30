@@ -2,6 +2,18 @@
 
 What changed on the site, newest first. The newest entry also shows in the "What's new" box on the page (`whats-new.js`).
 
+## 2026-11-30: Update
+
+Your pushups now move the group up a mountain on the page.
+
+- Each set you log is one step up the mountain. Your weekly target is 15 sets (3 a day, 5 days), so that is 15 steps.
+- The group reaches the top when its steps add up to everyone's targets. Extra sets help a friend get the group there.
+- One rep is one foot of height. The group card shows how many feet you climbed this week. Each Monday, it compares last week's height to a real landmark.
+- New here? Do any pushups on 5 days first. The max-reps test comes after that.
+- The board shows each person's days and percent. Your own reps are on your card.
+- Logged the wrong number? Tap Undo right after you log.
+- Week 4 of season 1 is Dec 7 to 13. It is a normal week, and your target stays the same. Do a new max-reps test that week.
+
 ## 2026-11-22: 3 sets a day, starting Monday
 
 From Monday, Nov 23, aim for 3 sets a day, 5 days a week. This week's target stays the same.
