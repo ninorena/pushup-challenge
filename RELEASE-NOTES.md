@@ -2,14 +2,15 @@
 
 What changed on the site, newest first. The newest entry also shows in the "What's new" box on the page (`whats-new.js`).
 
-## 2026-11-30: Climb a mountain together
+## 2026-11-30: Update
 
-The page is simpler, and the group now climbs a mountain each week.
+Your pushups now move the group up a mountain on the page.
 
-- Each set you log moves the group one step up. At 3 sets a day for 5 days, that is 15 steps a week. Extra sets cover a friend.
-- One rep is one foot, and the page shows the feet as you climb. Each Monday, it shows a landmark as high as the group climbed.
+- Each set you log is one step up the mountain. Your weekly target is 15 sets (3 a day, 5 days), so that is 15 steps.
+- The group reaches the top when its steps add up to everyone's targets. Extra sets help a friend get the group there.
+- One rep is one foot of height. The group card shows how many feet you climbed this week. Each Monday, it compares last week's height to a real landmark.
 - New here? Do any pushups on 5 days first. The max-reps test comes after that.
-- The board shows days and percent. Your own card shows your reps.
+- The board shows each person's days and percent. Your own reps are on your card.
 - Logged the wrong number? Tap Undo right after you log.
 - Week 4 of season 1 is Dec 7 to 13. It is a normal week, and your target stays the same. Do a new max-reps test that week.
 
