@@ -326,6 +326,13 @@ function renderReveal(weeks, seasons) {
   box.hidden = false;
 }
 
+// "Nov 23–29" within one month, "Oct 26–Nov 1" across two.
+function shortRange(from, to) {
+  const a = prettyDate(from);
+  const b = prettyDate(to);
+  return from.slice(0, 7) === to.slice(0, 7) ? `${a}–${Number(to.slice(8))}` : `${a}–${b}`;
+}
+
 // The "Past weeks" page: the feet and the landmark of each finished week.
 function renderHistory(weeks, seasons) {
   const box = $("history");
@@ -339,16 +346,23 @@ function renderHistory(weeks, seasons) {
     const peak = tallestWithin(s.feet, mountains);
     box.append(el("p", {}, el("strong", {}, `Season ${s.season}: ${feetText(s.feet)}.`), peak ? ` That is ${comparedTo(s.feet, peak)}.` : ""));
   }
-  const rows = past.map((w) => {
+  // Each season gets a heading row, so a week's label is short enough for a narrow phone.
+  const rows = [];
+  let lastSeason;
+  for (const w of past) {
+    if (w.season !== null && w.season !== lastSeason) {
+      rows.push(el("tr", { class: "group" }, el("th", { colspan: "3", scope: "colgroup" }, `Season ${w.season}`)));
+    }
+    lastSeason = w.season;
     const landmark = tallestWithin(w.feet, landmarks);
-    const label = w.season === null ? `Week ${w.week}` : `Season ${w.season}, week ${w.seasonWeek}`;
-    return el(
+    const label = w.season === null ? `Week ${w.week}` : `Week ${w.seasonWeek}`;
+    rows.push(el(
       "tr", {},
-      el("td", {}, label, el("div", { class: "muted" }, `${prettyDate(w.from)} – ${prettyDate(w.to)}`)),
+      el("td", {}, label, el("div", { class: "muted nowrap" }, shortRange(w.from, w.to))),
       el("td", { class: "num" }, w.feet.toLocaleString()),
       el("td", {}, landmark ? `${landmark.name} (${landmark.feet.toLocaleString()} ft)` : "–"),
-    );
-  });
+    ));
+  }
   box.append(table([["Week"], ["Feet", "num"], ["Higher than"]], rows));
 }
 
