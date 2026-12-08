@@ -425,8 +425,40 @@ function renderPages() {
   $("day-submit").textContent = "Log reps";
 }
 
-// The pages behind the links: #how, #past, #test and #day. Any other address shows the main page.
-const PAGES = ["how", "past", "test", "day"];
+// The second mountain, on the #bridges page. Only the link under the group climb leads to it.
+// Its sets do not count on the pushup mountain. One set is one step.
+const BRIDGES = "glute-bridges";
+const BRIDGES_SUMMIT = 15; // 3 sets a day, 5 days a week
+function renderBridges(week) {
+  const box = $("bridges-body");
+  box.replaceChildren();
+  const known = knownName();
+  $("bridges-form").hidden = !known;
+  $("bridges-who").textContent = known ? `Logging as ${known}.` : "First log a day on the main page, or choose your name there.";
+  if (!week || !lastEntries) return;
+  // An entry with negative reps takes a set back.
+  const sets = new Map();
+  for (const e of lastEntries) {
+    if (e.exercise !== BRIDGES || e.date < week.from || e.date > week.to) continue;
+    const n = String(e.name || "").trim();
+    if (n) sets.set(n, (sets.get(n) || 0) + Math.sign(Number(e.reps) || 0));
+  }
+  const people = [...sets].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  const steps = people.reduce((t, [, n]) => t + n, 0);
+  box.append(
+    mountain({ steps, maxSteps: BRIDGES_SUMMIT }),
+    el("p", { class: steps >= BRIDGES_SUMMIT ? "good" : "" }, steps >= BRIDGES_SUMMIT ? `Summit reached: ${steps} of ${BRIDGES_SUMMIT} steps.` : `${steps} of ${BRIDGES_SUMMIT} steps to the summit this week.`),
+    el("p", { class: "muted" }, "One set is one step."),
+  );
+  if (people.length) {
+    box.append(el("ul", { class: "board" }, ...people.map(([n, s]) => el("li", {},
+      el("span", { class: "who" }, n, n === known ? el("span", { class: "muted you" }, " (you)") : ""),
+      el("span", { class: "climbed" }, `${s} ${s === 1 ? "set" : "sets"}`)))));
+  }
+}
+
+// The pages behind the links: #how, #past, #test, #day and #bridges. Any other address shows the main page.
+const PAGES = ["how", "past", "test", "day", "bridges"];
 function showPage() {
   const page = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : null;
   $("home").hidden = Boolean(page);
@@ -450,6 +482,7 @@ function render() {
   renderReveal(summary.weeks, summary.seasons);
   renderHistory(summary.weeks, summary.seasons);
   renderPages();
+  renderBridges(current);
 }
 
 async function refresh() {
@@ -572,6 +605,26 @@ $("day-form").addEventListener("submit", async (event) => {
   if (date < config.startDate) $("form-status").textContent = `Saved, but reps before ${prettyDate(config.startDate)} do not count.`;
   else $("form-status").textContent = reps < 0 ? `Took off ${-reps} for ${prettyDate(date)}.` : `Saved ${reps} for ${prettyDate(date)}.`;
   location.hash = "";
+});
+// The #bridges page: one set of glute bridges, dated today.
+$("bridges-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const reps = Number($("bridges-reps").value);
+  const status = $("bridges-status");
+  $("bridges-reps").removeAttribute("aria-invalid");
+  if (!Number.isInteger(reps) || reps < 1) {
+    status.textContent = "Enter a whole number of glute bridges, 1 or more.";
+    $("bridges-reps").setAttribute("aria-invalid", "true");
+    $("bridges-reps").focus();
+    return;
+  }
+  if (!(await save({ name: knownName(), date: localDate(), reps, exercise: BRIDGES }, $("bridges-submit")))) {
+    status.textContent = $("form-status").textContent;
+    return;
+  }
+  $("bridges-reps").value = "";
+  $("form-status").textContent = "";
+  status.textContent = `Logged a set of ${reps}: 1 step up.`;
 });
 $("take-off").addEventListener("change", () => {
   $("day-submit").textContent = $("take-off").checked ? "Take off reps" : "Log reps";
