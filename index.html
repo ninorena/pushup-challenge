@@ -56,6 +56,7 @@
       <section class="card">
         <h2>This week</h2>
         <div id="group-body"></div>
+        <p class="muted">Nick is also climbing a second mountain: glute bridges. <a href="#bridges">Take a look</a>.</p>
       </section>
 
       <nav aria-label="More">
@@ -114,6 +115,21 @@
         </label>
         <button type="submit" id="day-submit">Log reps</button>
       </form>
+    </section>
+
+    <section id="page-bridges" class="card page" hidden>
+      <a href="#" class="back">Back</a>
+      <h2 tabindex="-1">Glute bridges</h2>
+      <p>Nick's shoulder isn't feeling great. While he rests it from pushups for a few days, he started climbing a new mountain: glute bridges. Want in on this one? Want to log a different exercise? Text Nick and he'll get you set up.</p>
+      <div id="bridges-body"></div>
+      <p id="bridges-who" class="muted"></p>
+      <form id="bridges-form">
+        <label>Glute bridges in this set
+          <input id="bridges-reps" type="number" inputmode="numeric" step="1" min="1" max="2000" required aria-describedby="bridges-status">
+        </label>
+        <button type="submit" id="bridges-submit">Log a set</button>
+      </form>
+      <p id="bridges-status" class="muted" aria-live="polite"></p>
     </section>
 
   </main>
