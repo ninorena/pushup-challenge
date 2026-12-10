@@ -124,6 +124,21 @@ export function tallestWithin(feet, list) {
   return best;
 }
 
+// Names that read with "the" in front: "in the United States", "part of the Cascade Range".
+const THE_COUNTRY = /^United |Republic|Islands$|^(Netherlands|Philippines|Isle of Man|Bahamas|Gambia|Maldives)$/;
+// A range reads with "the", except an island, a region or one peak that Wikidata gives as the range.
+const THE_RANGE = { test: (name) => !/ Island$|^(Annapurna|Babeldaob|Bláfjöll|Coloane|Corfu|Curaçao|Higashiyama|Rumija|Saint Barthélemy|Saint Martin|Saxon Switzerland|Snowdonia|Søhøjlandet|Torfajökull|Trotternish)$/.test(name) };
+const withThe = (name, rule) => (rule.test(name) ? `the ${name}` : name);
+const listed = (names) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+// One or two sentences from the country and range of a mountain ({ name, country: [..], range? }).
+export function describe(item) {
+  const countries = item.country.map((c) => withThe(c, THE_COUNTRY));
+  const place = countries.length > 1 ? `is on the border of ${listed(countries)}` : `is in ${countries[0]}`;
+  const where = `${item.name} ${place}.`;
+  return item.range ? `${where} It is part of ${withThe(item.range, THE_RANGE)}.` : where;
+}
+
 // entries: [{ name, date: "YYYY-MM-DD", reps, exercise }]
 // Returns one row per week from week 1 to the week that contains `today`.
 export function summarize(entries, today, config) {

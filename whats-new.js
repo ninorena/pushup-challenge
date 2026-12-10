@@ -16,3 +16,7 @@ export const whatsNew = {
     "Week 4 of season 1 is Dec 7 to 13. It is a normal week, and your target stays the same. Do a new max-reps test that week.",
   ],
 };
+
+// The date of the newest release, silent or not. Each page file address ends with ?v= and this date.
+// A silent release changes only this date, so the "What's new" box stays closed.
+export const release = "2026-12-10";

@@ -17,9 +17,9 @@ The site is plain HTML and JavaScript on GitHub Pages. A Google Sheet stores the
 - Any kind of pushup counts, from wall pushups to one-armed. A person uses the same kind for the test and the sets. Every rep counts as one. A person who moves to a harder kind retests.
 - The board shows the steps each person added to the climb this week. A person with a target shows steps of their goal, with a bar. A starter shows the steps they added. The board does not show reps. A person sees their own reps on their own card.
 - The group climbs a mountain each week. One set at a person's set size is one step, and reps add up over the week. A target is weekly multiplier / set share sets (9.75 / 0.65 = 15 steps). A starter adds 3 steps for each logged day and adds no height. The summit is the sum of the steps of every person with a target. There is no maximum, so extra sets cover a friend.
-- One rep is one foot. The group card shows the feet of the current week as the group climbs. After the week ends, the page shows them with the tallest landmark in `heights.js` that is not taller. A week always shows its feet, also when the group did not reach the summit.
-- The feet of a season are the sum of its 4 weeks. After week 4, the page shows them with a mountain from `heights.js`. The feet start at zero each season.
-- Each height in `heights.js` has the address of its source.
+- One rep is one foot. The group card shows the feet of the current week as the group climbs. After the week ends, the page shows them with the tallest weekly mountain in `heights.js` that is not taller, a sentence on its country and range, and a link to its Wikipedia page. A week always shows its feet, also when the group did not reach the summit.
+- The feet of a season are the sum of its 4 weeks. After week 4, the page shows them with a season mountain from `heights.js`, in the same way. The feet start at zero each season.
+- `tools/build-mountains.py` writes `heights.js` from Wikidata and Wikipedia. Weekly heights are read from the infobox of the Wikipedia article in `source`. Season heights were read from those articles by hand. Edit the script, not `heights.js`.
 - A person who logs after `comebackAfterDays` (3) or more days without logging gets a "Welcome back" card that day.
 - A person who logs nothing for two weeks in a row leaves the climb until they log again. They keep their old target, or log a new test.
 - Each name is one person. A new name that is already on the board, in any case, is refused. The person picks their name from the list, or adds a last initial.
@@ -29,9 +29,9 @@ To change these numbers, edit `config.js`.
 
 ## Release notes
 
-Every release adds an entry at the top of `RELEASE-NOTES.md` and copies it into `whats-new.js`. The page shows that entry in a "What's new" box until each person closes it. `npm test` fails if the two do not match.
+A release with news for the group adds an entry at the top of `RELEASE-NOTES.md` and copies it into `whats-new.js`. The page shows that entry in a "What's new" box until each person closes it. `npm test` fails if the two do not match.
 
-Every release also puts its date in the address of each page file: `style.css?v=…` and `app.js?v=…` in `index.html`, and the 4 imports at the top of `app.js`. The date makes each browser get the new files together. `npm test` fails if one address has a different date.
+Every release also puts its date in the address of each page file: `style.css?v=…` and `app.js?v=…` in `index.html`, and the 4 imports at the top of `app.js`. The date makes each browser get the new files together. The date is `release` in `whats-new.js`. A silent release changes only that date and adds no release note. `npm test` fails if one address has a different date.
 
 ## Set up the Google Sheet (one time, about 5 minutes)
 
