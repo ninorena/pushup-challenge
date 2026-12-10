@@ -126,7 +126,8 @@ export function tallestWithin(feet, list) {
 
 // Names that read with "the" in front: "in the United States", "part of the Cascade Range".
 const THE_COUNTRY = /^United |Republic|Islands$|^(Netherlands|Philippines|Isle of Man|Bahamas|Gambia|Maldives)$/;
-const THE_RANGE = /^(Cordillera|Sierra) | (Range|Ranges|Mountains|Hills|Alps|Highlands|Massif|massif|Ridge|Shield|System|Plateau|Uplands|Beacons|Chain)$|^[^ ]+s$/;
+// A range reads with "the", except an island, a region or one peak that Wikidata gives as the range.
+const THE_RANGE = { test: (name) => !/ Island$|^(Annapurna|Babeldaob|Bláfjöll|Coloane|Corfu|Curaçao|Higashiyama|Rumija|Saint Barthélemy|Saint Martin|Saxon Switzerland|Snowdonia|Søhøjlandet|Torfajökull|Trotternish)$/.test(name) };
 const withThe = (name, rule) => (rule.test(name) ? `the ${name}` : name);
 const listed = (names) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 

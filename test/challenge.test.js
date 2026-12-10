@@ -271,7 +271,9 @@ test("rule 13: a mountain's description says its country and its range", () => {
   assert.equal(describe({ name: "Ben Nevis", country: ["United Kingdom"] }), "Ben Nevis is in the United Kingdom.");
   assert.equal(describe({ name: "Mount Hood", country: ["United States"], range: "Cascade Range" }), "Mount Hood is in the United States. It is part of the Cascade Range.");
   assert.equal(describe({ name: "Monte X", country: ["Italy"], range: "Apennines" }), "Monte X is in Italy. It is part of the Apennines.");
+  assert.equal(describe({ name: "Monte Hacho", country: ["Spain"], range: "Rif" }), "Monte Hacho is in Spain. It is part of the Rif.");
   assert.equal(describe({ name: "Hill X", country: ["Greece"], range: "Corfu" }), "Hill X is in Greece. It is part of Corfu.");
+  assert.equal(describe({ name: "Hill Y", country: ["Australia"], range: "Christmas Island" }), "Hill Y is in Australia. It is part of Christmas Island.");
   assert.equal(describe({ name: "Mont Blanc", country: ["France", "Italy"] }), "Mont Blanc is on the border of France and Italy.");
   assert.equal(describe({ name: "Peak X", country: ["Austria", "Germany", "Switzerland"] }), "Peak X is on the border of Austria, Germany and Switzerland.");
 });
