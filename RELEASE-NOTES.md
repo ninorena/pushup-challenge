@@ -2,6 +2,14 @@
 
 What changed on the site, newest first. The newest entry also shows in the "What's new" box on the page (`whats-new.js`).
 
+## 2026-12-10: A mountain each week
+
+Each Monday, the page now compares last week's climb to a real mountain instead of a building or a statue.
+
+- The page says where the mountain is. Tap its name to open its Wikipedia page.
+- After week 4, the season gets a bigger mountain, with the same note and link.
+- Past weeks shows the mountain of each week.
+
 ## 2026-11-30: Update
 
 Your pushups now move the group up a mountain on the page.

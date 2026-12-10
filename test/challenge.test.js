@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { weekOf, weekRange, seasonWeek, targetForWeek, comebackDays, setSize, summarize, multiplierOn, stepsFor, setsPerWeek, tallestWithin } from "../challenge.js";
+import { weekOf, weekRange, seasonWeek, targetForWeek, comebackDays, setSize, summarize, multiplierOn, stepsFor, setsPerWeek, tallestWithin, describe } from "../challenge.js";
+import { weekly, season } from "../heights.js";
 
 // Weeks 1 and 2 (Oct 26, Nov 2) are before seasons. Season 1 is weeks 3 to 6
 // (Nov 9 to Dec 6). Season 2 starts in week 7 (Dec 7).
@@ -259,11 +260,28 @@ test("rule 13: one rep is one foot, and a season adds up its weeks", () => {
   ]);
 });
 
-test("rule 13: the landmark is the tallest one that is not taller than the feet", () => {
+test("rule 13: the mountain is the tallest one that is not taller than the feet", () => {
   const list = [{ name: "low", feet: 20 }, { name: "high", feet: 1000 }, { name: "mid", feet: 300 }];
   assert.equal(tallestWithin(999, list).name, "mid");
   assert.equal(tallestWithin(1000, list).name, "high");
   assert.equal(tallestWithin(19, list), null);
+});
+
+test("rule 13: a mountain's description says its country and its range", () => {
+  assert.equal(describe({ name: "Ben Nevis", country: ["United Kingdom"] }), "Ben Nevis is in the United Kingdom.");
+  assert.equal(describe({ name: "Mount Hood", country: ["United States"], range: "Cascade Range" }), "Mount Hood is in the United States. It is part of the Cascade Range.");
+  assert.equal(describe({ name: "Monte X", country: ["Italy"], range: "Apennines" }), "Monte X is in Italy. It is part of the Apennines.");
+  assert.equal(describe({ name: "Hill X", country: ["Greece"], range: "Corfu" }), "Hill X is in Greece. It is part of Corfu.");
+  assert.equal(describe({ name: "Mont Blanc", country: ["France", "Italy"] }), "Mont Blanc is on the border of France and Italy.");
+  assert.equal(describe({ name: "Peak X", country: ["Austria", "Germany", "Switzerland"] }), "Peak X is on the border of Austria, Germany and Switzerland.");
+});
+
+test("rule 13: each mountain has a country and a Wikipedia link, and no weekly name repeats", () => {
+  for (const m of [...weekly, ...season]) {
+    assert.ok(m.country.length > 0, `${m.name} has a country`);
+    assert.match(m.source, /^https:\/\/en\.wikipedia\.org\/wiki\//, `${m.name} links to Wikipedia`);
+  }
+  assert.equal(new Set(weekly.map((m) => m.name)).size, weekly.length);
 });
 
 test("rule 9: a comeback is a logging day 3 or more days after the last one", () => {

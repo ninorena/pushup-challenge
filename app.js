@@ -1,7 +1,7 @@
-import { config } from "./config.js?v=2026-11-30";
-import { summarize, weekRange, daysBetween, tallestWithin, TEST_EXERCISE, SEASON_WEEKS, STARTER_DAYS } from "./challenge.js?v=2026-11-30";
-import { landmarks, mountains } from "./heights.js?v=2026-11-30";
-import { whatsNew } from "./whats-new.js?v=2026-11-30";
+import { config } from "./config.js?v=2026-12-10";
+import { summarize, weekRange, daysBetween, tallestWithin, describe, TEST_EXERCISE, SEASON_WEEKS, STARTER_DAYS } from "./challenge.js?v=2026-12-10";
+import { weekly, season } from "./heights.js?v=2026-12-10";
+import { whatsNew } from "./whats-new.js?v=2026-12-10";
 
 const $ = (id) => document.getElementById(id);
 const NAME_KEY = "pushup-challenge:name";
@@ -143,7 +143,9 @@ function knownName() {
 }
 
 const feetText = (n) => `${n.toLocaleString()} ${n === 1 ? "foot" : "feet"}`;
-const comparedTo = (feet, item) => `${feet === item.feet ? "as high as" : "higher than"} ${item.name} (${item.feet.toLocaleString()} ft)`;
+// The mountain's name links to its Wikipedia article.
+const mountainLink = (item) => el("a", { href: item.source, target: "_blank", rel: "noopener" }, item.name);
+const comparedTo = (feet, item) => [`${feet === item.feet ? "as high as" : "higher than"} `, mountainLink(item), ` (${item.feet.toLocaleString()} ft)`];
 
 // A row of round marks, filled for each true entry.
 function dots(flags, label, cls = "") {
@@ -297,7 +299,7 @@ function renderGroup(week) {
   box.append(list);
 }
 
-// The landmark of last week, and the mountain of a season that just ended, until the person closes the card.
+// The mountain of last week, and the mountain of a season that just ended, until the person closes the card.
 function renderReveal(weeks, seasons) {
   const box = $("reveal");
   const last = weeks.at(-2);
@@ -308,15 +310,13 @@ function renderReveal(weeks, seasons) {
     box.hidden = true;
     return;
   }
-  const landmark = tallestWithin(last.feet, landmarks);
+  const peak = tallestWithin(last.feet, weekly);
   box.replaceChildren(
     el("h2", {}, `Last week: ${feetText(last.feet)}`),
-    el("p", {}, landmark ? `Together, you climbed ${comparedTo(last.feet, landmark)}.` : "Every foot counts."),
+    el("p", {}, ...(peak ? ["Together, you climbed ", ...comparedTo(last.feet, peak), "."] : ["Every foot counts."])),
   );
-  if (seasonEnded) {
-    const peak = tallestWithin(lastSeason.feet, mountains);
-    box.append(el("p", {}, el("strong", {}, `Season ${lastSeason.season}: ${feetText(lastSeason.feet)}.`), peak ? ` That is ${comparedTo(lastSeason.feet, peak)}.` : ""));
-  }
+  if (peak) box.append(el("p", { class: "muted" }, describe(peak)));
+  if (seasonEnded) box.append(...seasonLines(lastSeason));
   const close = el("button", { type: "button", class: "secondary" }, "Got it");
   close.addEventListener("click", () => {
     storageSet(REVEAL_KEY, String(last.week));
@@ -333,7 +333,15 @@ function shortRange(from, to) {
   return from.slice(0, 7) === to.slice(0, 7) ? `${a}–${Number(to.slice(8))}` : `${a}–${b}`;
 }
 
-// The "Past weeks" page: the feet and the landmark of each finished week.
+// The feet of a finished season, its mountain, and the mountain's description.
+function seasonLines(s) {
+  const peak = tallestWithin(s.feet, season);
+  const lines = [el("p", {}, el("strong", {}, `Season ${s.season}: ${feetText(s.feet)}.`), ...(peak ? [" That is ", ...comparedTo(s.feet, peak), "."] : []))];
+  if (peak) lines.push(el("p", { class: "muted" }, describe(peak)));
+  return lines;
+}
+
+// The "Past weeks" page: the feet and the mountain of each finished week.
 function renderHistory(weeks, seasons) {
   const box = $("history");
   box.replaceChildren();
@@ -343,8 +351,7 @@ function renderHistory(weeks, seasons) {
     return;
   }
   for (const s of seasons.filter((x) => x && x.complete).reverse()) {
-    const peak = tallestWithin(s.feet, mountains);
-    box.append(el("p", {}, el("strong", {}, `Season ${s.season}: ${feetText(s.feet)}.`), peak ? ` That is ${comparedTo(s.feet, peak)}.` : ""));
+    box.append(...seasonLines(s));
   }
   // Each season gets a heading row, so a week's label is short enough for a narrow phone.
   const rows = [];
@@ -354,13 +361,13 @@ function renderHistory(weeks, seasons) {
       rows.push(el("tr", { class: "group" }, el("th", { colspan: "3", scope: "colgroup" }, `Season ${w.season}`)));
     }
     lastSeason = w.season;
-    const landmark = tallestWithin(w.feet, landmarks);
+    const peak = tallestWithin(w.feet, weekly);
     const label = w.season === null ? `Week ${w.week}` : `Week ${w.seasonWeek}`;
     rows.push(el(
       "tr", {},
       el("td", {}, label, el("div", { class: "muted nowrap" }, shortRange(w.from, w.to))),
       el("td", { class: "num" }, w.feet.toLocaleString()),
-      el("td", {}, landmark ? `${landmark.name} (${landmark.feet.toLocaleString()} ft)` : "–"),
+      el("td", {}, ...(peak ? [mountainLink(peak), ` (${peak.feet.toLocaleString()} ft)`, el("div", { class: "muted" }, describe(peak))] : ["–"])),
     ));
   }
   box.append(table([["Week"], ["Feet", "num"], ["Higher than"]], rows));
@@ -384,7 +391,7 @@ function renderRules() {
     "You can retest any day. Your new target starts that day. Retest when you move to a harder kind of pushup.",
     "The board shows the steps each person added to the climb. It does not show reps.",
     "The climb: each set at your set size is one step, and reps add up over the week. A target of 3 sets a day for 5 days is 15 steps. Before your test, each day you log is 3 steps. The summit is every target added up, so extra sets cover a friend.",
-    "One rep is one foot. On Monday, the page shows how high the group climbed and a landmark of that height. After 4 weeks, it shows a mountain.",
+    "One rep is one foot. On Monday, the page shows how high the group climbed and a mountain of that height. After 4 weeks, it shows a bigger mountain for the season.",
     "Skip two weeks in a row and you leave the climb until you log again. No penalty.",
     "Logged the wrong number? Tap Undo right after you log. For an older mistake, open \"Another day\".",
   ];
