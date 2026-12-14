@@ -3,9 +3,8 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const SEASON_WEEKS = 4;
 export const TEST_EXERCISE = "pushups-max";
-// A person with no test is a starter. After this many logged days, the page asks for the test.
-export const STARTER_DAYS = 5;
 // The climb: one set is one step. A starter day is this many steps: the suggested sets for a day.
+// Starters are people from before every first set became a test. Their past weeks keep these steps.
 export const STARTER_DAY_STEPS = 3;
 
 function utcDay(dateStr) {
@@ -85,6 +84,15 @@ export function setSize(tests, config) {
   let latest = null;
   for (const t of tests) if (t.reps > 0 && (!latest || t.date >= latest.date)) latest = t;
   return latest ? Math.max(1, Math.round(latest.reps * config.setShare)) : null;
+}
+
+// The exercise for a set logged on the main page. A person with no test
+// (a new name, or a name with no test yet) logs a max-reps test: their first
+// set sets their target. lastTests: name -> { date, reps } or null.
+export function exerciseForSet(name, lastTests) {
+  const key = nameKey(name);
+  const found = Object.keys(lastTests).find((n) => nameKey(n) === key);
+  return found && lastTests[found] ? "pushups" : TEST_EXERCISE;
 }
 
 function nameKey(name) {

@@ -1,7 +1,7 @@
-import { config } from "./config.js?v=2026-12-10";
-import { summarize, weekRange, daysBetween, tallestWithin, describe, TEST_EXERCISE, SEASON_WEEKS, STARTER_DAYS } from "./challenge.js?v=2026-12-10";
-import { weekly, season } from "./heights.js?v=2026-12-10";
-import { whatsNew } from "./whats-new.js?v=2026-12-10";
+import { config } from "./config.js?v=2026-12-14";
+import { summarize, weekRange, daysBetween, tallestWithin, describe, TEST_EXERCISE, SEASON_WEEKS, exerciseForSet } from "./challenge.js?v=2026-12-14";
+import { weekly, season } from "./heights.js?v=2026-12-14";
+import { whatsNew } from "./whats-new.js?v=2026-12-14";
 
 const $ = (id) => document.getElementById(id);
 const NAME_KEY = "pushup-challenge:name";
@@ -147,19 +147,6 @@ const feetText = (n) => `${n.toLocaleString()} ${n === 1 ? "foot" : "feet"}`;
 const mountainLink = (item) => el("a", { href: item.source, target: "_blank", rel: "noopener" }, item.name);
 const comparedTo = (feet, item) => [`${feet === item.feet ? "as high as" : "higher than"} `, mountainLink(item), ` (${item.feet.toLocaleString()} ft)`];
 
-// A row of round marks, filled for each true entry.
-function dots(flags, label, cls = "") {
-  return el(
-    "span", { class: `dots ${cls}`.trim(), role: "img", "aria-label": label },
-    ...flags.map((on) => el("span", { class: on ? "dot on" : "dot" })),
-  );
-}
-
-function starterDots(done) {
-  const flags = Array.from({ length: STARTER_DAYS }, (_, i) => i < done);
-  return dots(flags, `${done} of ${STARTER_DAYS} starter days done`, "big-dots");
-}
-
 // The card for the person: who they are, where they are, and the form to log today.
 function renderMe() {
   const today = localDate();
@@ -170,20 +157,22 @@ function renderMe() {
   $("switch-name").hidden = !known;
   $("new-name").required = !known;
   let button = "Log reps";
+  $("reps-label").textContent = "Pushups today";
+
+  // A person with no test logs one set of as many pushups as they can. It is their test.
+  const testFirst = [
+    el("p", {}, "Your first set is your max-reps test: one set of as many good pushups as you can. It sets your weekly target."),
+    el("p", { class: "muted" }, "Use the kind of pushup you will train in: wall, box, knee or full."),
+  ];
 
   if (!known) {
-    head.append(
-      el("h2", {}, "Start here"),
-      el("p", {}, "Do any pushups today. One counts. Then log them."),
-      starterDots(0),
-      el("p", { class: "muted" }, `Your first goal is ${STARTER_DAYS} days. No target and no test until then.`),
-    );
-    $("submit").textContent = "Log day 1";
+    head.append(el("h2", {}, "Start here"), ...testFirst);
+    $("reps-label").textContent = "Pushups in one set";
+    $("submit").textContent = "Save my test";
     return;
   }
 
   const days = summary.loggedDays[known] || [];
-  const n = days.length;
   const loggedToday = days.includes(today);
   const before = days.filter((d) => d < today).at(-1);
   const back = Boolean(before) && daysBetween(before, today) >= config.comebackAfterDays;
@@ -192,21 +181,11 @@ function renderMe() {
   let title;
   const body = [];
 
-  if (!summary.lastTests[known] && n < STARTER_DAYS) {
-    // A starter: any pushups on 5 days, with no target and no test.
-    const left = STARTER_DAYS - n;
-    title = loggedToday ? `Day ${n} done, ${known}` : `Day ${n + 1} of ${STARTER_DAYS}, ${known}`;
-    body.push(
-      el("p", {}, loggedToday ? `${left} more ${left === 1 ? "day" : "days"} to your first goal.` : "Any pushups count. One is enough."),
-      starterDots(n),
-    );
-    button = loggedToday ? "Log another set" : `Log day ${n + 1}`;
-  } else if (!summary.lastTests[known]) {
-    title = `${STARTER_DAYS} days done, ${known}`;
-    body.push(
-      el("p", {}, "Next is your max-reps test: one set of as many good pushups as you can. It sets your weekly target."),
-      el("p", {}, el("a", { href: "#test", class: "button" }, "Do my test")),
-    );
+  if (!summary.lastTests[known]) {
+    title = `Hi, ${known}`;
+    body.push(...testFirst);
+    $("reps-label").textContent = "Pushups in one set";
+    button = "Save my test";
   } else {
     title = loggedToday ? `You showed up today, ${known}` : `Hi, ${known}`;
     const reps = m ? m.reps : 0;
@@ -224,7 +203,7 @@ function renderMe() {
     // The first day back after days off gets a welcome, not a mark on the board.
     head.append(el("div", { class: "welcome" },
       el("h2", {}, `Welcome back, ${known}`),
-      el("p", {}, loggedToday ? "You showed up today." : "Any pushups today count.")));
+      el("p", {}, loggedToday ? "You showed up today." : summary.lastTests[known] ? "Any pushups today count." : "Start with your test.")));
     head.append(...body);
   } else {
     head.append(el("h2", {}, title), ...body);
@@ -380,8 +359,8 @@ function renderRules() {
   $("how-intro").textContent = "Everyone does pushups at their own level. Each week, the group climbs a mountain together.";
   const steps = [
     "Choose your name. If you are not on the list, choose \"I'm new\".",
-    `Do any pushups on ${STARTER_DAYS} days. One counts. Log them each day.`,
-    `Then do a max-reps test: one set of as many good pushups as you can. Your test sets your weekly target. A test of 20 gives ${perTest} a week, for example 3 sets of ${perSet} on 5 days.`,
+    `Do one set of as many good pushups as you can, and log it. Your first set is your max-reps test. It sets your weekly target. A test of 20 gives ${perTest} a week, for example 3 sets of ${perSet} on 5 days.`,
+    "Then log each set you do.",
   ];
   const rules = [
     "Any kind of pushup counts, from wall pushups to one-armed. Use the same kind for your test and your sets.",
@@ -390,7 +369,7 @@ function renderRules() {
     "Weeks run Monday to Sunday. A season is 4 weeks. In week 4, do a new test to set your target for the next season.",
     "You can retest any day. Your new target starts that day. Retest when you move to a harder kind of pushup.",
     "The board shows the steps each person added to the climb. It does not show reps.",
-    "The climb: each set at your set size is one step, and reps add up over the week. A target of 3 sets a day for 5 days is 15 steps. Before your test, each day you log is 3 steps. The summit is every target added up, so extra sets cover a friend.",
+    "The climb: each set at your set size is one step, and reps add up over the week. A target of 3 sets a day for 5 days is 15 steps. The summit is every target added up, so extra sets cover a friend.",
     "One rep is one foot. On Monday, the page shows how high the group climbed and a mountain of that height. After 4 weeks, it shows a bigger mountain for the season.",
     "Skip two weeks in a row and you leave the climb until you log again. No penalty.",
     "Logged the wrong number? Tap Undo right after you log. For an older mistake, open \"Another day\".",
@@ -575,11 +554,18 @@ $("log-form").addEventListener("submit", async (event) => {
   const taken = known ? null : summary && summary.names.find((n) => n.toLowerCase() === picked.toLowerCase());
   if (taken) return fail(`${taken} is already in the challenge. If that's you, pick your name from the list. If not, add your last initial, for example ${taken} R.`, "new-name");
   if (!Number.isInteger(reps) || reps < 1) return fail("Enter a whole number of pushups, 1 or more.", "reps");
-  const entry = { name: known || picked, date: localDate(), reps, exercise: "pushups" };
+  // A person with no test logs their first set as their test.
+  const entry = { name: known || picked, date: localDate(), reps, exercise: exerciseForSet(known || picked, summary ? summary.lastTests : {}) };
   if (!(await save(entry, $("submit")))) return;
   $("reps").value = "";
   $("new-name").value = "";
-  showLogged(entry);
+  if (entry.exercise === TEST_EXERCISE) {
+    // A test has no Undo, as on the test page: a negative test entry would not remove it.
+    lastLogged = null;
+    $("form-status").textContent = `Saved your max-reps test: ${reps}. Your target starts today. Wrong number? Save a new test on the Max-reps test page.`;
+  } else {
+    showLogged(entry);
+  }
 });
 
 // The test page: one max-reps test, dated today.
@@ -606,6 +592,7 @@ $("day-form").addEventListener("submit", async (event) => {
   if (date > localDate()) return fail("That day is in the future.", "date");
   // Phone number pads have no minus key, so the checkbox makes the number negative.
   const reps = $("take-off").checked ? -typed : typed;
+  if (reps > 0 && !summary.lastTests[knownName()]) return fail("Log your max-reps test first, on the main page or the Max-reps test page.", "day-reps");
   if (!(await save({ name: knownName(), date, reps, exercise: "pushups" }, $("day-submit")))) return;
   $("day-reps").value = "";
   lastLogged = null;

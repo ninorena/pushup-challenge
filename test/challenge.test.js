@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { weekOf, weekRange, seasonWeek, targetForWeek, comebackDays, setSize, summarize, multiplierOn, stepsFor, setsPerWeek, tallestWithin, describe } from "../challenge.js";
+import { weekOf, weekRange, seasonWeek, targetForWeek, comebackDays, setSize, summarize, multiplierOn, stepsFor, setsPerWeek, tallestWithin, describe, exerciseForSet, TEST_EXERCISE } from "../challenge.js";
 import { weekly, season } from "../heights.js";
 
 // Weeks 1 and 2 (Oct 26, Nov 2) are before seasons. Season 1 is weeks 3 to 6
@@ -343,4 +343,21 @@ test("entries before the start or after today are ignored", () => {
 
 test("before the start date there are no weeks", () => {
   assert.deepEqual(summarize([], "2026-10-20", config).weeks, []);
+});
+
+test("a person with no test logs their first set as their test", () => {
+  const lastTests = { Nick: { date: "2026-11-09", reps: 20 }, Shane: null };
+  assert.equal(exerciseForSet("Nick", lastTests), "pushups");
+  assert.equal(exerciseForSet("nick", lastTests), "pushups"); // names match in any case
+  assert.equal(exerciseForSet("Shane", lastTests), TEST_EXERCISE); // on the board, no test
+  assert.equal(exerciseForSet("Dana", lastTests), TEST_EXERCISE); // a new name
+});
+
+test("a first set logged as a test sets the target from that day", () => {
+  const entries = [{ name: "Dana", date: "2026-11-12", reps: 20, exercise: TEST_EXERCISE }];
+  const s = summarize(entries, "2026-11-15", config);
+  const m = s.weeks.at(-1).members.find((x) => x.name === "Dana");
+  assert.equal(m.reps, 20); // the test counts toward the week
+  assert.equal(m.target, targetForWeek([{ date: "2026-11-12", reps: 20 }], "2026-11-09", config));
+  assert.ok(m.goal > 0); // so the board shows a bar
 });

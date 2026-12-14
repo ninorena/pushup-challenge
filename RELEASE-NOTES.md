@@ -2,6 +2,15 @@
 
 What changed on the site, newest first. The newest entry also shows in the "What's new" box on the page (`whats-new.js`).
 
+## 2026-12-14: Your first set is your test
+
+New to the challenge, or never did a max-reps test? Your first set is now your test.
+
+- Do one set of as many good pushups as you can, and log it on the main page. It sets your weekly target, starting that day.
+- Use the kind of pushup you will train in: wall, box, knee or full.
+- After your test, log each set as usual.
+- Already did a test? Nothing changes for you.
+
 ## 2026-11-30: Update
 
 Your pushups now move the group up a mountain on the page.
