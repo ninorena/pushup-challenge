@@ -23,7 +23,7 @@ The site is plain HTML and JavaScript on GitHub Pages. A Google Sheet stores the
 - The feet of a season are the sum of its 4 weeks. After week 4, the page shows them with a season mountain from `heights.js`, in the same way. The feet start at zero each season.
 - `tools/build-mountains.py` writes `heights.js` from Wikidata and Wikipedia. Weekly heights are read from the infobox of the Wikipedia article in `source`. Season heights were read from those articles by hand. Edit the script, not `heights.js`.
 - A person who logs after `comebackAfterDays` (3) or more days without logging gets a "Welcome back" card that day.
-- A person who logs nothing for two weeks in a row leaves the climb until they log again. They keep their old target, or log a new test.
+- A person who logs nothing for two weeks in a row leaves the climb until they log again. In the same season, they keep their old target or log a new test. In a new season, their first set is a test.
 - Each name is one person. A new name that is already on the board, in any case, is refused. The person picks their name from the list, or adds a last initial.
 - The main form logs reps for today. An Undo button shows after each log. The "Another day" page logs reps for an earlier day and takes off reps. Each fix adds a negative entry to the Sheet.
 
