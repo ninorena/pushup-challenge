@@ -96,6 +96,12 @@ export function testCountsFrom(day, config) {
   return weekRange(seasonFirstWeek - 1, config.startDate).from;
 }
 
+// The tests that count for the season of `day`.
+function seasonTests(tests, day, config) {
+  const from = testCountsFrom(day, config);
+  return tests.filter((t) => t.date >= from);
+}
+
 // Does the person have a test that counts for the season of `day`?
 // tests: [{ date, reps }].
 export function hasTestFor(tests, day, config) {
@@ -206,7 +212,8 @@ export function summarize(entries, today, config) {
       // last week. Two empty weeks in a row take them out until they log again.
       if (!p.weeks.has(w) && !p.weeks.has(w - 1)) continue;
       const reps = p.weeks.get(w) || 0;
-      const target = sw ? targetForWeek(p.tests, range.from, config) : null;
+      // Only a test that counts for the season sets a target, so a person shows no bar until they test.
+      const target = sw ? targetForWeek(seasonTests(p.tests, range.from, config), range.from, config) : null;
       const goal = target === null ? 0 : setsPerWeek(range.from, config);
       const set = target === null ? null : setSize(p.tests.filter((t) => t.date <= range.to), config);
       // One entry for each day, Monday to Sunday: did the person log that day?
@@ -219,7 +226,7 @@ export function summarize(entries, today, config) {
         steps: stepsFor(reps, target, days.filter(Boolean).length, set, goal),
         goal,
         // What the target will be next week, so a person who just tested can see it.
-        nextTarget: nextSw ? targetForWeek(p.tests, nextFrom, config) : null,
+        nextTarget: nextSw ? targetForWeek(seasonTests(p.tests, nextFrom, config), nextFrom, config) : null,
         comebacks: p.comebacks.filter((d) => d >= range.from && d <= range.to),
       });
     }

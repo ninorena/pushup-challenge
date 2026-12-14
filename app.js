@@ -273,8 +273,9 @@ function renderGroup(week) {
   const list = el("ul", { class: "board" });
   for (const m of rows) {
     const unit = m.steps === 1 ? "step" : "steps";
-    // A person with a target shows steps of their goal. A starter has no goal and shows the steps they added.
-    const text = m.goal > 0 ? `${m.steps} of ${m.goal} steps` : `${week.season !== null ? "🌱 " : ""}${m.steps} ${unit}`;
+    // A person with a target shows steps of their goal. Before seasons, a person shows the steps they added.
+    // In a season, a person with no goal has not tested this season yet.
+    const text = m.goal > 0 ? `${m.steps} of ${m.goal} steps` : week.season !== null ? "Test due" : `${m.steps} ${unit}`;
     const full = m.goal > 0 ? Math.min(1, m.steps / m.goal) : 0;
     list.append(el(
       "li", {},

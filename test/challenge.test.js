@@ -379,3 +379,19 @@ test("a first set logged as a test sets the target from that day", () => {
   assert.equal(m.target, targetForWeek([{ date: "2026-11-12", reps: 20 }], "2026-11-09", config));
   assert.ok(m.goal > 0); // so the board shows a bar
 });
+
+test("in a new season, a person has no target until they test", () => {
+  const entries = [
+    { name: "Nick", date: "2026-11-10", reps: 20, exercise: TEST_EXERCISE },
+    { name: "Nick", date: "2026-12-07", reps: 10, exercise: "pushups" },
+    { name: "Mike", date: "2026-11-10", reps: 20, exercise: TEST_EXERCISE },
+    { name: "Mike", date: "2026-12-02", reps: 22, exercise: TEST_EXERCISE },
+  ];
+  const s = summarize(entries, "2026-12-08", config);
+  const week = s.weeks.at(-1);
+  const nick = week.members.find((x) => x.name === "Nick");
+  assert.equal(nick.target, null); // his test is from before the retest week
+  assert.equal(nick.goal, 0); // so no bar, and no share of the summit
+  assert.ok(week.members.find((x) => x.name === "Mike").goal > 0); // a retest-week test counts
+  assert.ok(s.weeks[2].members.find((x) => x.name === "Nick").goal > 0); // season 1 (week of Nov 9) keeps his target
+});
