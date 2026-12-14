@@ -378,7 +378,7 @@ function renderRules() {
     "Weeks run Monday to Sunday. A season is 4 weeks. In week 4, do a new test to set your target for the next season. Without a test from week 4 or later, your first set of the new season is your test.",
     "You can retest any day. Your new target starts that day. Retest when you move to a harder kind of pushup.",
     "The board shows the steps each person added to the climb. It does not show reps.",
-    "The climb: each set at your set size is one step, and reps add up over the week. A target of 3 sets a day for 5 days is 15 steps. The summit is every target added up, so extra sets cover a friend.",
+    "The climb: each set at your set size is one step, and reps add up over the week. A target of 3 sets a day for 5 days is 15 steps. Before your test, each day you log is 3 steps. The summit is every target added up, so extra sets cover a friend.",
     "One rep is one foot. On Monday, the page shows how high the group climbed and a mountain of that height. After 4 weeks, it shows a bigger mountain for the season.",
     "Skip two weeks in a row and you leave the climb until you log again. No penalty.",
     "Logged the wrong number? Tap Undo right after you log. For an older mistake, open \"Another day\".",
