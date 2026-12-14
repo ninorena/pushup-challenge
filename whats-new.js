@@ -3,15 +3,16 @@
 // title and button are optional. Without them the box says "What's new" and "Got it".
 export const whatsNew = {
   date: "2026-12-14",
-  title: "Your first set is your test",
+  title: "Season 2 starts with a max-reps test",
   paragraphs: [
-    "New to the challenge, or never did a max-reps test? Your first set is now your test.",
+    "From now on, every season starts with a max-reps test. You log sets after your test.",
   ],
   items: [
-    "Do one set of as many good pushups as you can, and log it on the main page. It sets your weekly target, starting that day.",
+    "Did a test last week (Dec 7 to 13)? You're set. Log your sets as usual.",
+    "No test since then? Your first set this season is your test. Do one set of as many good pushups as you can, and log it on the main page. It sets your weekly target, starting that day.",
+    "New here? Your first set is your test too.",
     "Use the kind of pushup you will train in: wall, box, knee or full.",
-    "After your test, log each set as usual.",
-    "Already did a test? Nothing changes for you.",
+    "In week 4 of each season, do a new test. It counts for the next season.",
   ],
 };
 

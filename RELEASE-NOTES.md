@@ -2,14 +2,15 @@
 
 What changed on the site, newest first. The newest entry also shows in the "What's new" box on the page (`whats-new.js`).
 
-## 2026-12-14: Your first set is your test
+## 2026-12-14: Season 2 starts with a max-reps test
 
-New to the challenge, or never did a max-reps test? Your first set is now your test.
+From now on, every season starts with a max-reps test. You log sets after your test.
 
-- Do one set of as many good pushups as you can, and log it on the main page. It sets your weekly target, starting that day.
+- Did a test last week (Dec 7 to 13)? You're set. Log your sets as usual.
+- No test since then? Your first set this season is your test. Do one set of as many good pushups as you can, and log it on the main page. It sets your weekly target, starting that day.
+- New here? Your first set is your test too.
 - Use the kind of pushup you will train in: wall, box, knee or full.
-- After your test, log each set as usual.
-- Already did a test? Nothing changes for you.
+- In week 4 of each season, do a new test. It counts for the next season.
 
 ## 2026-11-30: Update
 

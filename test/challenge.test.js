@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { weekOf, weekRange, seasonWeek, targetForWeek, comebackDays, setSize, summarize, multiplierOn, stepsFor, setsPerWeek, tallestWithin, describe, exerciseForSet, TEST_EXERCISE } from "../challenge.js";
+import { weekOf, weekRange, seasonWeek, targetForWeek, comebackDays, setSize, summarize, multiplierOn, stepsFor, setsPerWeek, tallestWithin, describe, exerciseForSet, hasTestFor, testCountsFrom, TEST_EXERCISE } from "../challenge.js";
 import { weekly, season } from "../heights.js";
 
 // Weeks 1 and 2 (Oct 26, Nov 2) are before seasons. Season 1 is weeks 3 to 6
@@ -346,11 +346,29 @@ test("before the start date there are no weeks", () => {
 });
 
 test("a person with no test logs their first set as their test", () => {
-  const lastTests = { Nick: { date: "2026-11-09", reps: 20 }, Shane: null };
-  assert.equal(exerciseForSet("Nick", lastTests), "pushups");
-  assert.equal(exerciseForSet("nick", lastTests), "pushups"); // names match in any case
-  assert.equal(exerciseForSet("Shane", lastTests), TEST_EXERCISE); // on the board, no test
-  assert.equal(exerciseForSet("Dana", lastTests), TEST_EXERCISE); // a new name
+  const tests = { Nick: [{ date: "2026-10-28", reps: 20 }], Shane: [] };
+  assert.equal(exerciseForSet("Nick", tests, "2026-11-02", config), "pushups"); // before seasons, any test counts
+  assert.equal(exerciseForSet("nick", tests, "2026-11-02", config), "pushups"); // names match in any case
+  assert.equal(exerciseForSet("Shane", tests, "2026-11-02", config), TEST_EXERCISE); // on the board, no test
+  assert.equal(exerciseForSet("Dana", tests, "2026-11-02", config), TEST_EXERCISE); // a new name
+});
+
+// In the test config, season 1 is Nov 9 to Dec 6, its week 4 is Nov 30 to Dec 6, and season 2 starts Dec 7.
+test("a test counts for a season from week 4 of the season before", () => {
+  assert.equal(testCountsFrom("2026-11-02", config), ""); // before seasons
+  assert.equal(testCountsFrom("2026-11-20", config), "2026-11-02"); // season 1: the week before it
+  assert.equal(testCountsFrom("2026-12-07", config), "2026-11-30"); // season 2: week 4 of season 1
+  assert.equal(testCountsFrom("2027-01-03", config), "2026-11-30"); // still season 2
+});
+
+test("a new season needs a test from the retest week or later", () => {
+  const old = [{ date: "2026-11-10", reps: 20 }];
+  assert.equal(hasTestFor(old, "2026-12-05", config), true); // season 1
+  assert.equal(hasTestFor(old, "2026-12-07", config), false); // season 2, test from week 1 of season 1
+  assert.equal(hasTestFor([...old, { date: "2026-12-02", reps: 22 }], "2026-12-07", config), true); // retest week counts
+  assert.equal(hasTestFor([...old, { date: "2026-12-08", reps: 22 }], "2026-12-08", config), true); // a test in season 2
+  assert.equal(hasTestFor([{ date: "2026-12-02", reps: 0 }], "2026-12-07", config), false); // a 0 is not a test
+  assert.equal(exerciseForSet("Nick", { Nick: old }, "2026-12-07", config), TEST_EXERCISE);
 });
 
 test("a first set logged as a test sets the target from that day", () => {
