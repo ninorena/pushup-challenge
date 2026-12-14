@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-title" content="Pushups">
   <meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#151514" media="(prefers-color-scheme: dark)">
-  <link rel="stylesheet" href="style.css?v=2026-12-10">
+  <link rel="stylesheet" href="style.css?v=2026-12-14">
 </head>
 <body>
   <main>
@@ -43,7 +43,7 @@
             </label>
           </div>
           <div class="row log-row">
-            <label>Pushups today
+            <label><span id="reps-label">Pushups today</span>
               <input id="reps" name="reps" type="number" inputmode="numeric" step="1" min="1" max="2000" required aria-describedby="form-status">
             </label>
             <button type="submit" id="submit">Log reps</button>
@@ -133,6 +133,6 @@
     </section>
 
   </main>
-  <script type="module" src="app.js?v=2026-12-10"></script>
+  <script type="module" src="app.js?v=2026-12-14"></script>
 </body>
 </html>

@@ -100,11 +100,6 @@ nav a { padding: 12px 0; }
 .log-row button { height: 44px; padding: 0 12px; margin-bottom: 12px; }
 .small { font-size: 0.875rem; }
 
-.dots { display: inline-flex; gap: 5px; vertical-align: middle; }
-.dot { width: 16px; height: 16px; border: 2px solid var(--muted); border-radius: 50%; }
-.dot.on { background: var(--accent); border-color: var(--accent); }
-.big-dots { display: flex; gap: 10px; margin: 4px 0 12px; }
-.big-dots .dot { width: 30px; height: 30px; }
 
 .board { list-style: none; margin: 12px 0 0; padding: 0; }
 .board li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 11px 0; border-top: 1px solid var(--line); }
