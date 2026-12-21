@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { weekOf, weekRange, seasonWeek, targetForWeek, comebackDays, setSize, summarize, multiplierOn, stepsFor, setsPerWeek, tallestWithin, describe, exerciseForSet, hasTestFor, testCountsFrom, TEST_EXERCISE } from "../challenge.js";
+import { weekOf, weekRange, seasonWeek, targetForWeek, comebackDays, setSize, summarize, multiplierOn, stepsFor, setsPerWeek, tallestWithin, describe, exerciseForSet, hasTestFor, testCountsFrom, testBoard, TEST_EXERCISE } from "../challenge.js";
 import { weekly, season } from "../heights.js";
 
 // Weeks 1 and 2 (Oct 26, Nov 2) are before seasons. Season 1 is weeks 3 to 6
@@ -394,4 +394,19 @@ test("in a new season, a person has no target until they test", () => {
   assert.equal(nick.goal, 0); // so no bar, and no share of the summit
   assert.ok(week.members.find((x) => x.name === "Mike").goal > 0); // a retest-week test counts
   assert.ok(s.weeks[2].members.find((x) => x.name === "Nick").goal > 0); // season 1 (week of Nov 9) keeps his target
+});
+
+test("the max-reps board lists this season's latest tests, highest first, with the change", () => {
+  // Season 2 starts Dec 7; tests from week 4 of season 1 (Nov 30 on) count for it.
+  const tests = {
+    Ana: [{ date: "2026-11-10", reps: 25 }, { date: "2026-12-01", reps: 32 }],
+    Bo: [{ date: "2026-12-08", reps: 15 }],
+    Cy: [{ date: "2026-11-12", reps: 40 }], // season 1 only: not on the board
+    Di: [{ date: "2026-11-10", reps: 32 }, { date: "2026-12-09", reps: 30 }],
+  };
+  assert.deepEqual(testBoard(tests, "2026-12-10", config), [
+    { name: "Ana", reps: 32, date: "2026-12-01", change: 7 },
+    { name: "Di", reps: 30, date: "2026-12-09", change: -2 },
+    { name: "Bo", reps: 15, date: "2026-12-08", change: null },
+  ]);
 });

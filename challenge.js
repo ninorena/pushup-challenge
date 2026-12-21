@@ -123,6 +123,21 @@ function nameKey(name) {
   return name.trim().toLowerCase();
 }
 
+// The max-reps board for the season of `day`: each person whose tests count for that
+// season, with their latest test and the change from the test before it (null for a
+// first test). testsByName: name -> [{ date, reps }]. Highest test first.
+export function testBoard(testsByName, day, config) {
+  return Object.entries(testsByName)
+    .filter(([, tests]) => hasTestFor(tests, day, config))
+    .map(([name, tests]) => {
+      const byDate = [...tests].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+      const last = byDate.at(-1);
+      const before = byDate.at(-2);
+      return { name, reps: last.reps, date: last.date, change: before ? last.reps - before.reps : null };
+    })
+    .sort((a, b) => b.reps - a.reps || a.name.localeCompare(b.name));
+}
+
 // The days a person came back: they logged, and their previous logging day was
 // at least `afterDays` days before. Their first day ever is not a comeback.
 export function comebackDays(days, afterDays) {

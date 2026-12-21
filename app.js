@@ -1,7 +1,7 @@
-import { config } from "./config.js?v=2026-12-14";
-import { summarize, weekRange, daysBetween, tallestWithin, describe, TEST_EXERCISE, SEASON_WEEKS, exerciseForSet, hasTestFor } from "./challenge.js?v=2026-12-14";
-import { weekly, season } from "./heights.js?v=2026-12-14";
-import { whatsNew } from "./whats-new.js?v=2026-12-14";
+import { config } from "./config.js?v=2026-12-22";
+import { summarize, weekRange, daysBetween, tallestWithin, describe, TEST_EXERCISE, SEASON_WEEKS, exerciseForSet, hasTestFor, testBoard } from "./challenge.js?v=2026-12-22";
+import { weekly, season } from "./heights.js?v=2026-12-22";
+import { whatsNew } from "./whats-new.js?v=2026-12-22";
 
 const $ = (id) => document.getElementById(id);
 const NAME_KEY = "pushup-challenge:name";
@@ -140,6 +140,13 @@ let lastLogged = null;
 function knownName() {
   if (!summary || !currentName) return null;
   return summary.names.find((n) => n.toLowerCase() === currentName.toLowerCase()) || null;
+}
+
+// The line after a saved test: a new best when it beats the person's last test.
+function testSaved(reps, before, rest) {
+  return before && reps > before.reps
+    ? `New best: ${reps}, up ${reps - before.reps} from your last test. ${rest}`
+    : `Saved your max-reps test: ${reps}. ${rest}`;
 }
 
 const feetText = (n) => `${n.toLocaleString()} ${n === 1 ? "foot" : "feet"}`;
@@ -416,8 +423,31 @@ function renderPages() {
   }
   const last = known ? summary.lastTests[known] : null;
   $("test-last").textContent = last ? `Last test: ${last.reps} on ${prettyDate(last.date)}` : "No test yet.";
+  renderTestBoard(known);
   $("take-off").checked = false;
   $("day-submit").textContent = "Log reps";
+}
+
+// The max-reps board on the test page: everyone's latest test this season, highest first.
+function renderTestBoard(known) {
+  const box = $("test-board");
+  const rows = testBoard(summary.tests, localDate(), config);
+  box.replaceChildren(el("h3", {}, "Max reps this season"));
+  if (rows.length === 0) {
+    box.append(el("p", { class: "muted" }, "Nobody has tested this season yet."));
+    return;
+  }
+  const change = (c) => (c === null ? "First test" : c > 0 ? `+${c}` : c === 0 ? "Same" : `${c}`);
+  box.append(table(
+    [["Name"], ["Max", "num"], ["Change", "num"]],
+    rows.map((r) => el(
+      "tr", r.name === known ? { class: "you" } : {},
+      el("td", {}, r.name, r.name === known ? el("span", { class: "muted" }, " (you)") : "", el("div", { class: "muted nowrap" }, prettyDate(r.date))),
+      el("td", { class: "num" }, String(r.reps)),
+      el("td", { class: r.change > 0 ? "num good" : "num" }, change(r.change)),
+    )),
+  ));
+  box.append(el("p", { class: "muted" }, "Each person tests in their own kind of pushup: wall, box, knee or full. Change is from their test before."));
 }
 
 // The second mountain, on the #bridges page. Only the link under the group climb leads to it.
@@ -564,6 +594,7 @@ $("log-form").addEventListener("submit", async (event) => {
   if (taken) return fail(`${taken} is already in the challenge. If that's you, pick your name from the list. If not, add your last initial, for example ${taken} R.`, "new-name");
   if (!Number.isInteger(reps) || reps < 1) return fail("Enter a whole number of pushups, 1 or more.", "reps");
   // A person with no test logs their first set as their test.
+  const before = known && summary ? summary.lastTests[known] : null;
   const entry = { name: known || picked, date: localDate(), reps, exercise: exerciseForSet(known || picked, summary ? summary.tests : {}, localDate(), config) };
   if (!(await save(entry, $("submit")))) return;
   $("reps").value = "";
@@ -571,7 +602,7 @@ $("log-form").addEventListener("submit", async (event) => {
   if (entry.exercise === TEST_EXERCISE) {
     // A test has no Undo, as on the test page: a negative test entry would not remove it.
     lastLogged = null;
-    $("form-status").textContent = `Saved your max-reps test: ${reps}. Your target starts today. Wrong number? Save a new test on the Max-reps test page.`;
+    $("form-status").textContent = testSaved(reps, before, "Your target starts today. Wrong number? Save a new test on the Max-reps test page.");
   } else {
     showLogged(entry);
   }
@@ -583,10 +614,11 @@ $("test-form").addEventListener("submit", async (event) => {
   const reps = Number($("test-reps").value);
   $("test-reps").removeAttribute("aria-invalid");
   if (!Number.isInteger(reps) || reps < 1) return fail("Enter a whole number of pushups, 1 or more.", "test-reps");
+  const before = summary ? summary.lastTests[knownName()] : null;
   if (!(await save({ name: knownName(), date: localDate(), reps, exercise: TEST_EXERCISE }, $("test-submit")))) return;
   $("test-reps").value = "";
   lastLogged = null;
-  $("form-status").textContent = `Saved your max-reps test: ${reps}. Your target changes from today.`;
+  $("form-status").textContent = testSaved(reps, before, "Your target changes from today.");
   location.hash = "";
 });
 

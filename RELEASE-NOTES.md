@@ -2,6 +2,12 @@
 
 What changed on the site, newest first. The newest entry also shows in the "What's new" box on the page (`whats-new.js`).
 
+## 2026-12-22: Max reps for everyone
+
+- The Max-reps test page now lists everyone's latest test this season, highest first, and how much each person went up.
+- Beat your last test? The page tells you when you save it.
+- Week 4, Jan 4 to 10, is retest week. That's your next chance to move up the list.
+
 ## 2026-12-14: Season 2 starts with a max-reps test
 
 From now on, every season starts with a max-reps test. You log sets after your test.

@@ -74,6 +74,9 @@ button:disabled { opacity: 0.6; cursor: default; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; padding: 8px 4px; border-bottom: 1px solid var(--line); overflow-wrap: break-word; }
 th { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+.test-board { margin-top: 24px; }
+.test-board h3 { margin: 0 0 4px; font-size: 1rem; }
+tr.you td { font-weight: 600; }
 td.num, th.num { text-align: right; white-space: nowrap; }
 td .nowrap { white-space: nowrap; font-size: 0.875rem; }
 tr.group th { padding-top: 16px; font-size: 0.9rem; color: var(--text); }
