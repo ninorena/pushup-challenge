@@ -1,7 +1,7 @@
-import { config } from "./config.js?v=2026-12-22";
-import { summarize, weekRange, daysBetween, tallestWithin, describe, TEST_EXERCISE, SEASON_WEEKS, exerciseForSet, hasTestFor, testBoard } from "./challenge.js?v=2026-12-22";
-import { weekly, season } from "./heights.js?v=2026-12-22";
-import { whatsNew } from "./whats-new.js?v=2026-12-22";
+import { config } from "./config.js?v=2026-12-21";
+import { summarize, weekRange, daysBetween, tallestWithin, describe, TEST_EXERCISE, SEASON_WEEKS, exerciseForSet, hasTestFor, testBoard, testExercise, moments, everyoneDays, cheersIn, cheerExercise, listed, BEST_EXERCISE, TARGET_EXERCISE, PUSHUP_EXERCISES } from "./challenge.js?v=2026-12-21";
+import { weekly, season } from "./heights.js?v=2026-12-21";
+import { whatsNew } from "./whats-new.js?v=2026-12-21";
 
 const $ = (id) => document.getElementById(id);
 const NAME_KEY = "pushup-challenge:name";
@@ -142,6 +142,54 @@ function knownName() {
   return summary.names.find((n) => n.toLowerCase() === currentName.toLowerCase()) || null;
 }
 
+const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const isoDaysAgo = (n) => { const d = now(); d.setDate(d.getDate() - n); return localDate(d); };
+// A moment shows, and can be cheered, on its day and the 2 days after.
+const MOMENT_DAYS = 3;
+const momentLabel = (m) => (m.kind === "best" ? "new best" : `${m.kind === "streak5" ? 5 : 3} days in a row`);
+function momentText(m, you) {
+  const who = you ? "You" : m.name;
+  return m.kind === "best" ? `${who} set a new best: ${m.reps}, up ${m.gain}` : `${who} logged ${momentLabel(m)}`;
+}
+const allCheers = () => (lastEntries ? cheersIn(lastEntries) : []);
+
+// The "On the climb" card: moments from the last 3 days, each with a Cheer button,
+// and the days everyone on the board logged. Hidden when there is none.
+function renderMoments() {
+  const box = $("moments-body");
+  box.replaceChildren();
+  const today = localDate();
+  const from = isoDaysAgo(MOMENT_DAYS - 1);
+  const week = summary.weeks.at(-1);
+  const names = week ? week.members.map((m) => m.name) : [];
+  const list = moments(summary.loggedDays, summary.maxes, from, today).reverse();
+  const group = everyoneDays(names, summary.loggedDays, from, today).reverse();
+  $("moments").hidden = list.length === 0 && group.length === 0;
+  const known = knownName();
+  const cheers = allCheers();
+  for (const d of group) box.append(el("p", { class: "good" }, d === today ? "Everyone on the board logged today." : `Everyone on the board logged on ${dayDate(d)}.`));
+  if (list.length === 0) return;
+  const ul = el("ul", { class: "board moments" });
+  for (const m of list) {
+    const mine = known && sameName(known, m.name);
+    const by = cheers.filter((c) => sameName(c.to, m.name) && c.kind === m.kind && c.date === m.date).map((c) => c.by);
+    const li = el("li", {}, el("span", { class: "who" }, momentText(m, mine)));
+    if (known && !mine) {
+      const done = by.some((b) => sameName(b, known));
+      const button = el("button", { type: "button", class: "secondary cheer", "aria-label": done ? `You cheered ${m.name}` : `Cheer ${m.name}'s ${momentLabel(m)}` }, done ? "Cheered" : "Cheer");
+      button.disabled = done;
+      button.addEventListener("click", async () => {
+        lastLogged = null;
+        if (await save({ name: known, date: today, reps: 1, exercise: cheerExercise(m) }, button)) $("form-status").textContent = `You cheered ${m.name}.`;
+      });
+      li.append(button);
+    }
+    if (by.length) li.append(el("span", { class: "muted by" }, `Cheered by ${listed(by)}`));
+    ul.append(li);
+  }
+  box.append(ul);
+}
+
 // The line after a saved test: a new best when it beats the person's last test.
 function testSaved(reps, before, rest) {
   return before && reps > before.reps
@@ -191,10 +239,10 @@ function renderMe() {
   const testedThisSeason = hasTestFor(summary.tests[known] || [], today, config);
   if (!testedThisSeason) {
     title = `Hi, ${known}`;
-    if (summary.lastTests[known] && week && week.season !== null) {
+    if (summary.lastMaxes[known] && week && week.season !== null) {
       body.push(
         el("p", {}, `Season ${week.season} starts with a new max-reps test. Your first set this season is your test: one set of as many good pushups as you can. It sets your weekly target.`),
-        el("p", { class: "muted" }, `Your last test: ${summary.lastTests[known].reps} on ${prettyDate(summary.lastTests[known].date)}.`),
+        el("p", { class: "muted" }, `Your last test: ${summary.lastMaxes[known].reps} on ${prettyDate(summary.lastMaxes[known].date)}.`),
       );
     } else {
       body.push(...testFirst);
@@ -208,6 +256,14 @@ function renderMe() {
     body.push(el("p", { class: "muted" },
       m && m.target !== null ? `${reps.toLocaleString()} of ${m.target.toLocaleString()} reps this week, ${m.steps} of ${m.goal} steps.` : `${reps.toLocaleString()} reps this week.`,
       size ? ` Your sets: about ${size}, one step each.` : ""));
+    const testedToday = (summary.maxes[known] || []).some((t) => t.date === today);
+    if (now().getDay() === 0 && !testedToday && !(week && week.seasonWeek === SEASON_WEEKS)) {
+      body.push(el("p", {}, "It's Sunday, max-reps day. ", el("a", { href: "#test" }, "Do a max-reps test"), " if you want to. It goes on the leaderboard."));
+    }
+    const got = week ? allCheers().filter((c) => sameName(c.to, known) && c.date >= week.from) : [];
+    const byMoment = new Map();
+    for (const c of got) byMoment.set(`${c.kind}|${c.date}`, [...(byMoment.get(`${c.kind}|${c.date}`) || []), c.by]);
+    for (const [key, by] of byMoment) body.push(el("p", {}, `${listed(by)} cheered your ${momentLabel({ kind: key.split("|")[0] })}.`));
     if (week && week.seasonWeek === SEASON_WEEKS) {
       body.push(el("p", { class: "muted" }, "Retest week: ", el("a", { href: "#test" }, "do a new max-reps test"), ` this week. You need it to log sets in season ${week.season + 1}.`));
     }
@@ -383,7 +439,9 @@ function renderRules() {
     "Only the weekly total counts. If you miss a set, do an extra one on another day.",
     `Most sets are not max sets. An everyday set is about ${Math.round(config.setShare * 100)}% of your test, so you stop with 2 or 3 reps left.`,
     "Weeks run Monday to Sunday. A season is 4 weeks. In week 4, do a new test to set your target for the next season. Without a test from week 4 or later, your first set of the new season is your test.",
-    "You can retest any day. Your new target starts that day. Retest when you move to a harder kind of pushup.",
+    "Sunday is max-reps day. A test goes on the leaderboard on the Max-reps test page. After a test, you choose once: keep your sets, or set new ones from that test.",
+    "The test in week 4, and your first test of a season, always set your target. Retest when you move to a harder kind of pushup.",
+    "Cheer a friend when they log 3 or 5 days in a row, or set a new best. Each moment shows on the main page for 3 days.",
     "The board shows the steps each person added to the climb. It does not show reps.",
     "The climb: each set at your set size is one step, and reps add up over the week. A target of 3 sets a day for 5 days is 15 steps. Before your test, each day you log is 3 steps. The summit is every target added up, so extra sets cover a friend.",
     "One rep is one foot. On Monday, the page shows how high the group climbed and a mountain of that height. After 4 weeks, it shows a bigger mountain for the season.",
@@ -402,9 +460,12 @@ function renderWhatsNew() {
     return;
   }
   box.replaceChildren(
-    el("h2", {}, whatsNew.title || `What's new · ${prettyDate(whatsNew.date)}`),
+    el("p", { class: "update-tag" }, `Update ${whatsNew.number} · ${dayDate(whatsNew.date)}`),
+    el("h2", {}, whatsNew.title || "What's new"),
     ...whatsNew.paragraphs.map((t) => el("p", {}, t)),
-    el("ul", {}, ...whatsNew.items.map((t) => el("li", {}, t))),
+    whatsNew.items.length ? el("ul", {}, ...whatsNew.items.map((t) => el("li", {}, t))) : "",
+    // Optional: headed lists, for a release with more than one change.
+    ...(whatsNew.sections || []).flatMap((s) => [el("h3", {}, s.heading), el("ul", {}, ...s.items.map((t) => el("li", {}, t)))]),
     el("button", { type: "button", id: "close-whats-new", class: whatsNew.button ? "" : "secondary" }, whatsNew.button || "Got it"),
   );
   box.hidden = false;
@@ -421,8 +482,9 @@ function renderPages() {
   for (const id of ["test-who", "day-who"]) {
     $(id).textContent = known ? `Logging as ${known}.` : "First log a day on the main page, or choose your name there.";
   }
-  const last = known ? summary.lastTests[known] : null;
-  $("test-last").textContent = last ? `Last test: ${last.reps} on ${prettyDate(last.date)}` : "No test yet.";
+  const last = known ? summary.lastMaxes[known] : null;
+  const kind = known ? testExercise(summary.tests[known] || [], localDate(), config) : TEST_EXERCISE;
+  $("test-last").textContent = `${last ? `Last test: ${last.reps} on ${prettyDate(last.date)}.` : "No test yet."} ${kind === BEST_EXERCISE ? "After you save, you choose once: keep your sets, or set new ones from this test." : "This test sets your target, starting today."}`;
   renderTestBoard(known);
   $("take-off").checked = false;
   $("day-submit").textContent = "Log reps";
@@ -431,7 +493,7 @@ function renderPages() {
 // The max-reps board on the test page: everyone's latest test this season, highest first.
 function renderTestBoard(known) {
   const box = $("test-board");
-  const rows = testBoard(summary.tests, localDate(), config);
+  const rows = testBoard(summary.maxes, localDate(), config);
   box.replaceChildren(el("h3", {}, "Max reps this season"));
   if (rows.length === 0) {
     box.append(el("p", { class: "muted" }, "Nobody has tested this season yet."));
@@ -503,6 +565,7 @@ function render() {
   }
   if (!knownName()) renderNameSelect();
   renderMe();
+  renderMoments();
   renderGroup(current);
   renderReveal(summary.weeks, summary.seasons);
   renderHistory(summary.weeks, summary.seasons);
@@ -514,7 +577,7 @@ async function refresh() {
   try {
     const entries = await store.list();
     lastEntries = entries;
-    const pushups = entries.filter((e) => !e.exercise || e.exercise === "pushups" || e.exercise === TEST_EXERCISE);
+    const pushups = entries.filter((e) => !e.exercise || PUSHUP_EXERCISES.includes(e.exercise));
     summary = summarize(pushups, localDate(), config);
     $("error").hidden = true;
     render();
@@ -528,7 +591,7 @@ async function refresh() {
 // After a save with no reply: check whether the entry reached the log anyway.
 async function landed(entry) {
   if (!lastEntries) return false;
-  const same = (e) => e.name === entry.name && e.date === entry.date && e.reps === entry.reps;
+  const same = (e) => e.name === entry.name && e.date === entry.date && e.reps === entry.reps && (e.exercise || "pushups") === (entry.exercise || "pushups");
   const before = lastEntries.filter(same).length;
   try {
     return (await store.list()).filter(same).length > before;
@@ -594,7 +657,7 @@ $("log-form").addEventListener("submit", async (event) => {
   if (taken) return fail(`${taken} is already in the challenge. If that's you, pick your name from the list. If not, add your last initial, for example ${taken} R.`, "new-name");
   if (!Number.isInteger(reps) || reps < 1) return fail("Enter a whole number of pushups, 1 or more.", "reps");
   // A person with no test logs their first set as their test.
-  const before = known && summary ? summary.lastTests[known] : null;
+  const before = known && summary ? summary.lastMaxes[known] : null;
   const entry = { name: known || picked, date: localDate(), reps, exercise: exerciseForSet(known || picked, summary ? summary.tests : {}, localDate(), config) };
   if (!(await save(entry, $("submit")))) return;
   $("reps").value = "";
@@ -608,18 +671,66 @@ $("log-form").addEventListener("submit", async (event) => {
   }
 });
 
-// The test page: one max-reps test, dated today.
+// The test page: one max-reps test, dated today. A season test sets the target. A BEST test
+// offers one choice: keep the sets, or set new ones from it. Leaving the page keeps the sets.
 $("test-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const reps = Number($("test-reps").value);
   $("test-reps").removeAttribute("aria-invalid");
   if (!Number.isInteger(reps) || reps < 1) return fail("Enter a whole number of pushups, 1 or more.", "test-reps");
-  const before = summary ? summary.lastTests[knownName()] : null;
-  if (!(await save({ name: knownName(), date: localDate(), reps, exercise: TEST_EXERCISE }, $("test-submit")))) return;
+  const known = knownName();
+  const before = summary ? summary.lastMaxes[known] : null;
+  const exercise = testExercise(summary ? summary.tests[known] || [] : [], localDate(), config);
+  if (!(await save({ name: known, date: localDate(), reps, exercise }, $("test-submit")))) return;
   $("test-reps").value = "";
   lastLogged = null;
-  $("form-status").textContent = testSaved(reps, before, "Your target changes from today.");
-  location.hash = "";
+  if (exercise === TEST_EXERCISE) {
+    $("form-status").textContent = testSaved(reps, before, "Your target changes from today.");
+    location.hash = "";
+    return;
+  }
+  offerChoice(known, reps, before);
+});
+
+function offerChoice(name, reps, before) {
+  const box = $("test-choice");
+  const oldSet = summary.setSizes[name];
+  const newSet = Math.max(1, Math.round(reps * config.setShare));
+  const keep = el("button", { type: "button", class: "secondary" }, `Keep my sets (about ${oldSet})`);
+  const change = el("button", { type: "button" }, `New sets from this test (about ${newSet})`);
+  keep.addEventListener("click", () => {
+    box.hidden = true;
+    $("test-last").hidden = false;
+    $("form-status").textContent = `Your sets stay at about ${oldSet}.`;
+    location.hash = "";
+  });
+  change.addEventListener("click", async () => {
+    keep.disabled = true;
+    if (!(await save({ name, date: localDate(), reps, exercise: TARGET_EXERCISE }, change))) {
+      keep.disabled = false;
+      return;
+    }
+    box.hidden = true;
+    $("test-last").hidden = false;
+    $("form-status").textContent = `Your new sets: about ${newSet}, starting today.`;
+    location.hash = "";
+  });
+  box.replaceChildren(
+    el("p", { class: before && reps > before.reps ? "good" : "" }, testSaved(reps, before, "It's on the leaderboard.")),
+    el("p", {}, "Choose once. You can't change it later. If you leave this page, your sets stay as they are."),
+    el("div", { class: "choice" }, change, keep),
+  );
+  $("test-form").hidden = true;
+  $("test-last").hidden = true;
+  box.hidden = false;
+}
+
+// Leaving the test page skips the choice.
+window.addEventListener("hashchange", () => {
+  if ($("test-choice").hidden) return;
+  $("test-choice").hidden = true;
+  $("test-last").hidden = false;
+  $("test-form").hidden = !knownName();
 });
 
 // The "Another day" page: reps for an earlier day, or reps to take off.

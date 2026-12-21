@@ -3,6 +3,14 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const SEASON_WEEKS = 4;
 export const TEST_EXERCISE = "pushups-max";
+// A test that is not the season's test: it counts as reps and goes on the leaderboard,
+// and the person chooses once whether it sets new sets (see testExercise).
+export const BEST_EXERCISE = "pushups-best";
+// Saved when a person chooses new sets from a BEST test, with that test's reps.
+// It sets the target like a test and adds no reps.
+export const TARGET_EXERCISE = "pushups-target";
+// The entries that belong to the pushup climb. An entry with no exercise is pushups.
+export const PUSHUP_EXERCISES = ["pushups", TEST_EXERCISE, BEST_EXERCISE, TARGET_EXERCISE];
 // The climb: one set is one step. A starter day is this many steps: the suggested sets for a day.
 // Starters are people from before every first set became a test. Their past weeks keep these steps.
 export const STARTER_DAY_STEPS = 3;
@@ -138,6 +146,66 @@ export function testBoard(testsByName, day, config) {
     .sort((a, b) => b.reps - a.reps || a.name.localeCompare(b.name));
 }
 
+// The exercise for a test saved on the test page on `day`. A person with no test for the
+// season, or in retest week (week 4), saves the season's test: it sets the target. Any other
+// test is a BEST test, and the person then chooses once whether it sets new sets.
+export function testExercise(tests, day, config) {
+  if (!hasTestFor(tests, day, config)) return TEST_EXERCISE;
+  const sw = seasonWeek(weekOf(day, config.startDate), config);
+  return sw && sw.week === SEASON_WEEKS ? TEST_EXERCISE : BEST_EXERCISE;
+}
+
+const byDate = (list) => [...list].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+
+// Moments worth a cheer from `from` to `to`, oldest first:
+// { name, kind: "streak3" | "streak5", date } on the day a run of logged days reaches 3 or 5,
+// and { name, kind: "best", date, reps, gain } for a test that beats the one before it.
+// loggedDays: name -> sorted dates. maxes: name -> [{ date, reps }], the tests on the leaderboard.
+export function moments(loggedDays, maxes, from, to) {
+  const found = [];
+  const inRange = (d) => d >= from && d <= to;
+  for (const [name, days] of Object.entries(loggedDays)) {
+    let run = 0;
+    days.forEach((d, i) => {
+      run = i > 0 && daysBetween(days[i - 1], d) === 1 ? run + 1 : 1;
+      if ((run === 3 || run === 5) && inRange(d)) found.push({ name, kind: `streak${run}`, date: d });
+    });
+  }
+  for (const [name, tests] of Object.entries(maxes)) {
+    const list = byDate(tests);
+    list.forEach((t, i) => {
+      if (i > 0 && t.reps > list[i - 1].reps && inRange(t.date)) found.push({ name, kind: "best", date: t.date, reps: t.reps, gain: t.reps - list[i - 1].reps });
+    });
+  }
+  return found.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.name.localeCompare(b.name)));
+}
+
+// The days from `from` to `to` when every name in `names` logged. Needs 2 or more names.
+export function everyoneDays(names, loggedDays, from, to) {
+  if (names.length < 2) return [];
+  const all = new Set(loggedDays[names[0]] || []);
+  return [...all].filter((d) => d >= from && d <= to && names.every((n) => (loggedDays[n] || []).includes(d))).sort();
+}
+
+// A cheer is an entry with reps 1 and the exercise "cheer|<name>|<kind>|<date>": the
+// person cheered and their moment. Each person cheers a moment once.
+export const CHEER = "cheer|";
+export const cheerExercise = (m) => `${CHEER}${m.name}|${m.kind}|${m.date}`;
+// The cheers in `entries`: [{ by, to, kind, date }], each cheerer once for each moment.
+export function cheersIn(entries) {
+  const seen = new Map();
+  for (const e of entries) {
+    const parts = String(e.exercise || "").split("|");
+    if (parts[0] !== "cheer" || parts.length !== 4 || !(Number(e.reps) > 0)) continue;
+    const by = String(e.name || "").trim();
+    const [, to, kind, date] = parts;
+    if (!by || nameKey(by) === nameKey(to)) continue;
+    const key = [nameKey(by), nameKey(to), kind, date].join("|");
+    if (!seen.has(key)) seen.set(key, { by, to, kind, date });
+  }
+  return [...seen.values()];
+}
+
 // The days a person came back: they logged, and their previous logging day was
 // at least `afterDays` days before. Their first day ever is not a comeback.
 export function comebackDays(days, afterDays) {
@@ -176,7 +244,7 @@ const THE_COUNTRY = /^United |Republic|Islands$|^(Netherlands|Philippines|Isle o
 // A range reads with "the", except an island, a region or one peak that Wikidata gives as the range.
 const THE_RANGE = { test: (name) => !/ Island$|^(Annapurna|Babeldaob|Bláfjöll|Coloane|Corfu|Curaçao|Higashiyama|Rumija|Saint Barthélemy|Saint Martin|Saxon Switzerland|Snowdonia|Søhøjlandet|Torfajökull|Trotternish)$/.test(name) };
 const withThe = (name, rule) => (rule.test(name) ? `the ${name}` : name);
-const listed = (names) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+export const listed = (names) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 // One or two sentences from the country and range of a mountain ({ name, country: [..], range? }).
 export function describe(item) {
@@ -200,10 +268,13 @@ export function summarize(entries, today, config) {
     const week = weekOf(e.date, startDate);
     if (week < 1 || week > currentWeek) continue;
     const key = nameKey(name);
-    if (!people.has(key)) people.set(key, { name, weeks: new Map(), tests: [], dayTotals: new Map() });
+    if (!people.has(key)) people.set(key, { name, weeks: new Map(), tests: [], maxes: [], dayTotals: new Map() });
     const p = people.get(key);
+    if (e.exercise === TEST_EXERCISE || e.exercise === TARGET_EXERCISE) p.tests.push({ date: e.date, reps });
+    if (e.exercise === TEST_EXERCISE || e.exercise === BEST_EXERCISE) p.maxes.push({ date: e.date, reps });
+    // Choosing new sets adds a target and no reps.
+    if (e.exercise === TARGET_EXERCISE) continue;
     p.weeks.set(week, (p.weeks.get(week) || 0) + reps);
-    if (e.exercise === TEST_EXERCISE) p.tests.push({ date: e.date, reps });
     p.dayTotals.set(e.date, (p.dayTotals.get(e.date) || 0) + reps);
   }
 
@@ -275,9 +346,12 @@ export function summarize(entries, today, config) {
   const setSizes = Object.fromEntries([...people.values()].map((p) => [p.name, setSize(p.tests, config)]));
   // Each person's latest test, { date, reps }, or null with no test.
   const lastTests = Object.fromEntries([...people.values()].map((p) => [p.name, latestTest(p.tests, "9999-12-31")]));
+  // Each person's tests on the leaderboard (season tests and BEST tests), and the latest one.
+  const maxes = Object.fromEntries([...people.values()].map((p) => [p.name, p.maxes]));
+  const lastMaxes = Object.fromEntries([...people.values()].map((p) => [p.name, latestTest(p.maxes, "9999-12-31")]));
   // Each person's logged days, oldest first.
   const loggedDays = Object.fromEntries([...people.values()].map((p) => [p.name, p.days]));
   // Each person's tests, { date, reps }.
   const tests = Object.fromEntries([...people.values()].map((p) => [p.name, p.tests]));
-  return { currentWeek, weeks, seasons, tests, names: [...people.values()].map((p) => p.name).sort(), setSizes, lastTests, loggedDays };
+  return { currentWeek, weeks, seasons, tests, names: [...people.values()].map((p) => p.name).sort(), setSizes, lastTests, maxes, lastMaxes, loggedDays };
 }

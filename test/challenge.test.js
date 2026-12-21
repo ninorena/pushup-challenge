@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { weekOf, weekRange, seasonWeek, targetForWeek, comebackDays, setSize, summarize, multiplierOn, stepsFor, setsPerWeek, tallestWithin, describe, exerciseForSet, hasTestFor, testCountsFrom, testBoard, TEST_EXERCISE } from "../challenge.js";
+import { weekOf, weekRange, seasonWeek, targetForWeek, comebackDays, setSize, summarize, multiplierOn, stepsFor, setsPerWeek, tallestWithin, describe, exerciseForSet, hasTestFor, testCountsFrom, testBoard, testExercise, moments, everyoneDays, cheersIn, cheerExercise, TEST_EXERCISE } from "../challenge.js";
 import { weekly, season } from "../heights.js";
 
 // Weeks 1 and 2 (Oct 26, Nov 2) are before seasons. Season 1 is weeks 3 to 6
@@ -409,4 +409,65 @@ test("the max-reps board lists this season's latest tests, highest first, with t
     { name: "Di", reps: 30, date: "2026-12-09", change: -2 },
     { name: "Bo", reps: 15, date: "2026-12-08", change: null },
   ]);
+});
+
+// Season 2 is weeks 7 to 10: Dec 7 to Jan 3. Week 10 (Dec 28) is its retest week.
+test("a test is the season's test with no season test or in week 4, and a BEST test otherwise", () => {
+  const tests = [{ date: "2026-12-07", reps: 20 }];
+  assert.equal(testExercise([], "2026-12-13", config), MAX);
+  assert.equal(testExercise(tests, "2026-12-13", config), "pushups-best");
+  assert.equal(testExercise(tests, "2026-12-30", config), MAX);
+});
+
+test("a BEST test is on the leaderboard and counts as reps, but does not change the target", () => {
+  const entries = [
+    { name: "Ana", date: "2026-12-07", reps: 20, exercise: MAX },
+    { name: "Ana", date: "2026-12-13", reps: 26, exercise: "pushups-best" },
+  ];
+  const s = summarize(entries, "2026-12-14", config);
+  assert.equal(member(s, 7, "Ana").reps, 46);
+  assert.deepEqual(s.lastMaxes.Ana, { date: "2026-12-13", reps: 26 });
+  assert.equal(member(s, 8, "Ana").target, Math.round(20 * 6.5));
+  assert.deepEqual(testBoard(s.maxes, "2026-12-14", config), [{ name: "Ana", reps: 26, date: "2026-12-13", change: 6 }]);
+});
+
+test("choosing new sets sets the target from that day and adds no reps", () => {
+  const entries = [
+    { name: "Ana", date: "2026-12-07", reps: 20, exercise: MAX },
+    { name: "Ana", date: "2026-12-13", reps: 26, exercise: "pushups-best" },
+    { name: "Ana", date: "2026-12-13", reps: 26, exercise: "pushups-target" },
+  ];
+  const s = summarize(entries, "2026-12-14", config);
+  assert.equal(member(s, 7, "Ana").reps, 46);
+  assert.equal(member(s, 8, "Ana").target, Math.round(26 * 6.5));
+  assert.equal(s.maxes.Ana.length, 2); // the target entry is not a second test on the leaderboard
+});
+
+test("moments: a run of logged days reaching 3 and 5, and a new best", () => {
+  const days = { Ana: ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"], Bo: ["2026-12-01", "2026-12-02", "2026-12-04"] };
+  const maxes = { Bo: [{ date: "2026-12-04", reps: 15 }, { date: "2026-11-20", reps: 12 }] };
+  assert.deepEqual(moments(days, maxes, "2026-12-01", "2026-12-07"), [
+    { name: "Ana", kind: "streak3", date: "2026-12-03" },
+    { name: "Bo", kind: "best", date: "2026-12-04", reps: 15, gain: 3 },
+    { name: "Ana", kind: "streak5", date: "2026-12-05" },
+  ]);
+  assert.deepEqual(moments(days, maxes, "2026-12-04", "2026-12-07").map((m) => m.kind), ["best", "streak5"]);
+});
+
+test("everyone logged: the days every name logged, with 2 or more names", () => {
+  const days = { Ana: ["2026-12-01", "2026-12-02"], Bo: ["2026-12-02", "2026-12-03"] };
+  assert.deepEqual(everyoneDays(["Ana", "Bo"], days, "2026-12-01", "2026-12-07"), ["2026-12-02"]);
+  assert.deepEqual(everyoneDays(["Ana"], days, "2026-12-01", "2026-12-07"), []);
+});
+
+test("cheers: each person cheers a moment once, never their own", () => {
+  const m = { name: "Mike", kind: "best", date: "2026-12-14" };
+  assert.equal(cheerExercise(m), "cheer|Mike|best|2026-12-14");
+  const entries = [
+    { name: "Josh", date: "2026-12-15", reps: 1, exercise: cheerExercise(m) },
+    { name: "josh", date: "2026-12-16", reps: 1, exercise: cheerExercise(m) },
+    { name: "Mike", date: "2026-12-15", reps: 1, exercise: cheerExercise(m) },
+    { name: "Kirby", date: "2026-12-15", reps: 1, exercise: "cheer:Mike" },
+  ];
+  assert.deepEqual(cheersIn(entries), [{ by: "Josh", to: "Mike", kind: "best", date: "2026-12-14" }]);
 });
