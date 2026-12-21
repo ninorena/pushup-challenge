@@ -10,6 +10,7 @@ const TALL = 18;    // the first trees are tall. The others are bushes.
 const SHORE = 20;   // the distance from the tee line to the lagoon
 const RAILS = 27;   // the distance from the tee line to the railroad
 const TIES = 170;
+const FEET = 8;     // the feet in one unit of the scene
 const BASKET_REST = 1.75; // the height of a disc that lies in the basket
 const BASKET_TOP = 3.9;   // the height at which a disc hits the chains
 
@@ -74,11 +75,15 @@ export function createScene() {
   const park = new THREE.Group();
   scene.add(park);
   const water = lambert(0x7fa9bd);
-  add(new THREE.PlaneGeometry(600, 2400), water, SHORE + 300, 0.02, 0, park).rotation.x = -Math.PI / 2;
+  const lagoon = new THREE.Group();
+  park.add(lagoon);
+  add(new THREE.PlaneGeometry(600, 2400), water, SHORE + 300, 0.02, 0, lagoon).rotation.x = -Math.PI / 2;
+  const creek = add(new THREE.PlaneGeometry(SHORE + RAILS + 30, 1.3), lambert(0x86a9b4), (SHORE - RAILS + 30) / 2, 0.045, 0, park);
+  creek.rotation.x = -Math.PI / 2;
   const inlet = add(new THREE.PlaneGeometry(SHORE + 9, 1), water, SHORE / 2 - 4.5, 0.05, 0, park);
   inlet.rotation.x = -Math.PI / 2;
   const haze = { fog: false };
-  const farShore = add(new THREE.BoxGeometry(40, 2, 2400), lambert(0x9fb3a6, haze), SHORE + 330, 1, 0, park);
+  add(new THREE.BoxGeometry(40, 2, 2400), lambert(0x9fb3a6, haze), SHORE + 330, 1, 0, lagoon);
   const skyline = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), lambert(0xb4c2d1, haze), 16);
   park.add(skyline);
   add(new THREE.BoxGeometry(6, 0.3, 2400), lambert(0x9a9388), -RAILS, 0.15, 0, park);
@@ -97,6 +102,7 @@ export function createScene() {
 
   let curve = null;
   let length = 40;
+  let shore = SHORE;
   let seed = "";
   let hole = null;
   let aspect = 1;
@@ -139,7 +145,10 @@ export function createScene() {
   // The lagoon, the railroad and the far skyline, on the correct sides.
   function buildPark() {
     park.scale.x = hole.side;
-    inlet.visible = hole.water;
+    lagoon.position.x = shore - SHORE;
+    inlet.visible = hole.water === "carry";
+    creek.visible = hole.creek;
+    creek.position.z = -length * 0.84;
     inlet.scale.y = length * 0.16;
     inlet.position.z = -length * 0.66;
     const random = rng(`skyline|${hole.side}`);
@@ -170,7 +179,7 @@ export function createScene() {
       const offset = FAIRWAY_WIDTH / 2 + 3.5 + random() * 16;
       along(Math.min(t, 1), toWater * hole.side * offset, b);
       if (t > 1) b.z = -length * t;
-      const across = clamp(b.x * hole.side, -RAILS + 5, SHORE - 3);
+      const across = clamp(b.x * hole.side, -RAILS + 5, shore - 3);
       b.x = across * hole.side;
       const size = 0.75 + random() * 0.7;
       const tall = i < TALL;
@@ -230,17 +239,21 @@ export function createScene() {
       fitCamera();
     },
 
-    // Builds the hole. `bend` moves the middle of the fairway to one side.
+    // Builds the hole from its length, its dogleg and its water.
     setHole(nextHole, courseSeed) {
       hole = nextHole;
       seed = courseSeed;
       api.holeNumber = hole.number;
-      length = clamp(hole.feet / 8, 22, 95);
-      curve = new THREE.QuadraticBezierCurve3(
-        new THREE.Vector3(0, 0, 0),
-        new THREE.Vector3(hole.bend * length * 0.45, 0, -length * 0.5),
-        new THREE.Vector3(0, 0, -length),
-      );
+      length = clamp(hole.feet / FEET, 22, 95);
+      // The control point makes the curve go through the dogleg of the real hole.
+      const control = new THREE.Vector3(0, 0, -length * 0.5);
+      if (hole.dogleg) {
+        const u = hole.dogleg.at;
+        control.x = hole.dogleg.right / FEET / (2 * u * (1 - u));
+        control.z = -length * (u - u * u) / (2 * u * (1 - u));
+      }
+      curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0, 0), control, new THREE.Vector3(0, 0, -length));
+      shore = hole.water ? SHORE : SHORE + 22;
       buildStrip(fairway, 0, FAIRWAY_WIDTH, 0.03);
       buildStrip(path, -hole.side * 8.5, 2.2, 0.04);
       buildTrees();
@@ -258,7 +271,7 @@ export function createScene() {
       const random = rng(`${seed}|lie|${hole.number}|${throws}`);
       // A disc does not stop in the water that crosses holes 8 and 18.
       let t = throws / par;
-      if (hole.water && t > 0.55 && t < 0.77) t = t < 0.66 ? 0.53 : 0.79;
+      if (hole.water === "carry" && t > 0.55 && t < 0.77) t = t < 0.66 ? 0.53 : 0.79;
       return along(t, (random() * 2 - 1) * 2.4, out).setY(0.12);
     },
 

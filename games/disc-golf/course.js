@@ -43,23 +43,23 @@ export function holeCount(goalSets) {
   return goalSets;
 }
 
-// `par` is the number of sets that complete the hole. `coursePar` and `feet`
-// are the par and the length of the real hole. A bonus hole plays the real
-// holes again from hole 1. The lagoon is on the right on the way out (holes 1
-// to 9) and on the left on the way back.
-function makeHole(seed, number, par) {
-  const real = AQUATIC_PARK.holes[(number - 1) % AQUATIC_PARK.holes.length];
-  const random = rng(`${seed}|hole|${number}`);
-  const straight = random() < 0.3;
-  const bend = straight ? 0 : Math.round((random() * 2 - 1) * 100) / 100;
-  const side = (number - 1) % 18 < 9 ? 1 : -1;
-  return { number, par, feet: real.feet, bend, coursePar: real.par, water: Boolean(real.water), side };
+// `par` is the number of sets that complete the hole. `coursePar`, `feet`,
+// `dogleg`, `water` and `creek` are from the real hole. A bonus hole plays the
+// real holes again from hole 1. `side` is the side of the lagoon: 1 is the
+// right (holes 1 to 9, which go south) and -1 is the left (holes 10 to 18).
+function makeHole(number, par) {
+  const index = (number - 1) % AQUATIC_PARK.holes.length;
+  const real = AQUATIC_PARK.holes[index];
+  return {
+    number, par, feet: real.feet, coursePar: real.par, pin: real.pin,
+    dogleg: real.dogleg, water: real.water, creek: real.creek, side: index < 9 ? 1 : -1,
+  };
 }
 
 // The pars add up to goalSets, and no two pars differ by more than 1.
-// The longest holes get the extra sets. The holes are the same each week.
-// The seed of the week moves each basket: `bend` is -1 (hard left) to 1
-// (hard right), and 0 is straight.
+// The longest holes get the extra sets. The holes are the same each week
+// (Nick, 2026-12-21). The seed stays on the course for the scene, which
+// uses it to place the trees of the week.
 export function buildCourse(goalSets, seed) {
   const goal = Math.max(1, Math.floor(Number(goalSets) || 1));
   const count = holeCount(goal);
@@ -70,7 +70,7 @@ export function buildCourse(goalSets, seed) {
   const longer = new Set(byLength.slice(0, goal % count).map((hole) => hole.i));
   const holes = [];
   for (let i = 0; i < count; i++) {
-    holes.push(makeHole(seed, i + 1, base + (longer.has(i) ? 1 : 0)));
+    holes.push(makeHole(i + 1, base + (longer.has(i) ? 1 : 0)));
   }
   return { holes, goalSets: goal, seed: String(seed) };
 }
@@ -78,7 +78,7 @@ export function buildCourse(goalSets, seed) {
 // A hole of the course, or the bonus hole with that number.
 export function holeAt(course, number) {
   if (number <= course.holes.length) return course.holes[number - 1];
-  return { ...makeHole(course.seed, number, BONUS_PAR), bonus: true };
+  return { ...makeHole(number, BONUS_PAR), bonus: true };
 }
 
 // Where the circle is after `setCount` sets. `hole` is the hole in play.

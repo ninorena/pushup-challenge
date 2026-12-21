@@ -75,22 +75,17 @@ for (const goal of GOALS) {
     assert.deepEqual(bonus, holeAt(course, total + 3));
   });
 
-  test(`D7: with a goal of ${goal}, the same seed gives the same course and a new week gives a new one`, () => {
+  test(`D7 (changed 2026-12-21): with a goal of ${goal}, the holes are the same each week`, () => {
     assert.deepEqual(buildCourse(goal, SEED), buildCourse(goal, SEED));
-    const weeks = ["2026-12-28", "2027-01-04", "2027-01-11", "2027-01-18"];
-    const other = weeks.map((from) => JSON.stringify(buildCourse(goal, `c1|${from}`).holes));
-    const mine = JSON.stringify(buildCourse(goal, SEED).holes);
-    assert.ok(other.some((holes) => holes !== mine));
-    const circle = JSON.stringify(buildCourse(goal, "c2|2026-12-21").holes);
-    const circles = ["c3", "c4", "c5"].map((id) => JSON.stringify(buildCourse(goal, `${id}|2026-12-21`).holes));
-    assert.ok([circle, ...circles].some((holes) => holes !== mine));
+    assert.deepEqual(buildCourse(goal, "c2|2026-12-28").holes, buildCourse(goal, SEED).holes);
+    assert.equal(buildCourse(goal, "c2|2026-12-28").seed, "c2|2026-12-28");
   });
 
-  test(`a goal of ${goal}: each hole has a length in feet and a bend from -1 to 1`, () => {
+  test(`a goal of ${goal}: each hole has a length in feet and a side for the lagoon`, () => {
     const course = buildCourse(goal, SEED);
     for (const hole of [...course.holes, holeAt(course, course.holes.length + 1)]) {
       assert.ok(Number.isInteger(hole.feet) && hole.feet >= 150 && hole.feet <= 800, `feet ${hole.feet}`);
-      assert.ok(hole.bend >= -1 && hole.bend <= 1);
+      assert.ok(hole.side === 1 || hole.side === -1);
     }
   });
 }
@@ -146,10 +141,12 @@ test("the course has the pars and the lengths of Aquatic Park", () => {
   const course = buildCourse(75, SEED);
   assert.deepEqual(course.holes.map((h) => h.feet), AQUATIC_PARK.holes.map((h) => h.feet));
   assert.ok(course.holes.every((h) => h.coursePar === 3));
-  assert.deepEqual(course.holes.filter((h) => h.water).map((h) => h.number), [8, 18]);
+  assert.deepEqual(course.holes.filter((h) => h.water === "carry").map((h) => h.number), [8, 10, 18]);
+  assert.deepEqual(course.holes.filter((h) => h.dogleg).map((h) => h.number), [1, 3, 4, 5, 12, 15]);
+  assert.equal(course.holes[3].pin, "B");
   assert.deepEqual(buildCourse(12, SEED).holes.map((h) => h.feet), AQUATIC_PARK.holes.slice(0, 9).map((h) => h.feet));
   assert.equal(holeAt(course, 19).feet, 305);
-  assert.equal(holeAt(course, 26).water, true);
+  assert.equal(holeAt(course, 26).water, "carry");
 });
 
 test("D4: the longest holes get the extra sets", () => {
