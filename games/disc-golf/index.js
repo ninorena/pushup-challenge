@@ -1,0 +1,267 @@
+// The disc golf game. It obeys games/CONTRACT.md: it only draws the numbers
+// that the app gives it. The rules are in course.js. The 3D part is in scene.js.
+import { buildCourse, describe, discColors, holeAt, progress, seedFor, view } from "./course.js";
+import { createScene } from "./scene.js";
+
+export { describe };
+
+const CSS = `
+.dg{display:flex;flex-direction:column;height:100%;min-height:240px;font:14px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif}
+.dg-stage{position:relative;flex:1 1 auto;min-height:140px;overflow:hidden;border-radius:10px;background:#dfe7ee}
+.dg-auto .dg-stage{aspect-ratio:4/5;max-height:70vh}
+.dg-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.dg-sign,.dg-done,.dg-thrower{position:absolute;padding:4px 9px;border-radius:7px;font-weight:700;color:#1d1d1b;background:rgba(255,255,255,.92)}
+.dg-sign{left:8px;top:8px}
+.dg-done{right:8px;top:8px;background:#f2c14e}
+.dg-thrower{left:50%;bottom:10px;transform:translateX(-50%);white-space:nowrap;display:flex;align-items:center;gap:6px}
+.dg-card{flex:0 1 auto;max-height:45%;overflow:auto;padding:8px 2px 0}
+.dg-holes{margin:0;font-weight:700}
+.dg-players{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:3px 14px;margin:4px 0 0;padding:0;list-style:none}
+.dg-players li{display:flex;align-items:center;gap:6px;min-width:0}
+.dg-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dg-you .dg-name{font-weight:700}
+.dg-dot{flex:none;width:11px;height:11px;border-radius:50%;border:1px solid currentColor}
+.dg-medal{flex:none;padding:0 6px;border:1px solid currentColor;border-radius:9px;font-size:11px}
+.dg-sets{flex:none;margin-left:auto;font-variant-numeric:tabular-nums}
+.dg [hidden]{display:none}
+`;
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const ease = (k) => 1 - (1 - k) ** 1.7;
+
+// Draws the game in `container`. Returns null, and adds nothing, when the
+// device cannot draw WebGL.
+export function mount(container, state) {
+  const scene = createScene();
+  if (!scene) return null;
+
+  const root = el("div", container.clientHeight ? "dg" : "dg dg-auto");
+  const stage = el("div", "dg-stage");
+  const sign = el("div", "dg-sign");
+  const done = el("div", "dg-done", "Week complete");
+  const thrower = el("div", "dg-thrower");
+  const card = el("div", "dg-card");
+  const holesLine = el("p", "dg-holes");
+  const list = el("ul", "dg-players");
+  scene.dom.setAttribute("aria-hidden", "true");
+  thrower.hidden = true;
+  stage.append(scene.dom, sign, done, thrower);
+  card.append(holesLine, list);
+  root.append(el("style", "", CSS), stage, card);
+  container.append(root);
+
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let current = state;
+  let course = buildCourse(state.goalSets, seedFor(state));
+  let colors = discColors(state.sets);
+  let shown = 0;    // the number of sets that the scene shows now
+  let target = 0;   // the number of sets that the scene moves to
+  let steps = [];   // the animation steps that wait
+  let step = null;  // the animation step that runs
+  let elapsed = 0;
+  let speed = 1;
+  let raf = 0;
+  let last = 0;
+  let destroyed = false;
+
+  const colorOf = (count) => (count > 0 ? colors.get(current.sets[count - 1].person) : "#f7f7f2");
+
+  function refreshText() {
+    const total = course.holes.length;
+    const hole = holeAt(course, scene.holeNumber);
+    const name = hole.bonus ? `Bonus hole ${hole.number - total}` : `Hole ${hole.number}`;
+    sign.textContent = `${name} · par ${hole.par} · ${hole.feet} ft`;
+    const p = progress(course, shown);
+    const bonusDone = Math.max(0, p.holesDone - total);
+    holesLine.textContent = `${Math.min(p.holesDone, total)} of ${plural(total, "hole")} complete`
+      + (bonusDone ? ` · ${plural(bonusDone, "bonus hole")}` : "");
+    done.hidden = !p.complete;
+
+    // A set that has not flown yet is not on the scorecard yet.
+    const waiting = new Map();
+    for (const set of current.sets.slice(shown)) waiting.set(set.person, (waiting.get(set.person) || 0) + 1);
+    list.replaceChildren(...current.players.map((player) => {
+      const row = el("li", player.you ? "dg-you" : "");
+      const dot = el("span", "dg-dot");
+      if (colors.has(player.name)) dot.style.background = colors.get(player.name);
+      row.append(dot, el("span", "dg-name", player.you ? `${player.name} (you)` : player.name));
+      if (player.medal) row.append(el("span", "dg-medal", player.medal));
+      row.append(el("span", "dg-sets", String(Math.max(0, player.sets - (waiting.get(player.name) || 0)))));
+      return row;
+    }));
+  }
+
+  function showThrower(name, color) {
+    const dot = el("span", "dg-dot");
+    dot.style.background = color;
+    thrower.replaceChildren(dot, el("span", "", `${name} throws`));
+    thrower.hidden = false;
+  }
+
+  function setBusy(busy) {
+    root.dataset.animating = String(busy);
+  }
+
+  // Shows `count` sets with no animation.
+  function snap(count) {
+    cancelAnimationFrame(raf);
+    raf = 0;
+    steps = [];
+    step = null;
+    shown = target = count;
+    const v = view(course, count);
+    if (scene.holeNumber !== v.number) scene.setHole(holeAt(course, v.number), course.seed);
+    scene.setFog(0);
+    scene.place(scene.lie(v.throws, v.par), colorOf(count));
+    thrower.hidden = true;
+    refreshText();
+    setBusy(false);
+    scene.render();
+  }
+
+  // The fog covers the hole, the next hole is built, and the fog clears.
+  function moveTo(number) {
+    return [
+      { dur: 450, run: (k) => scene.setFog(k) },
+      {
+        dur: 0,
+        end() {
+          scene.setHole(holeAt(course, number), course.seed);
+          scene.place(scene.lie(0, 1), colorOf(shown));
+          refreshText();
+        },
+      },
+      { dur: 700, run: (k) => scene.setFog(1 - k) },
+    ];
+  }
+
+  // The steps for the next set: one throw, and a move when the hole is complete.
+  function planThrow() {
+    const index = shown;
+    const p = progress(course, index);
+    const person = current.sets[index].person;
+    const color = colors.get(person);
+    const into = p.throwsOnHole + 1 === p.par;
+    let from;
+    let to;
+    speed = Math.min(2.5, 1 + 0.4 * (target - shown - 1));
+    if (scene.holeNumber !== p.hole) steps.push(...moveTo(p.hole));
+    steps.push({
+      dur: into ? 1500 : 1250,
+      start() {
+        from = scene.lie(p.throwsOnHole, p.par);
+        to = scene.lie(p.throwsOnHole + 1, p.par);
+        showThrower(person, color);
+      },
+      run: (k) => scene.fly(from, to, ease(k), color, into),
+      end() {
+        shown = index + 1;
+        thrower.hidden = true;
+        refreshText();
+      },
+    });
+    if (into) steps.push({ dur: 550 });
+    steps.push({
+      dur: 0,
+      end() {
+        const v = view(course, shown);
+        if (v.number !== scene.holeNumber) steps.unshift(...moveTo(v.number));
+      },
+    });
+  }
+
+  function nextStep() {
+    while (!steps.length && shown < target) planThrow();
+    step = steps.shift() || null;
+    elapsed = 0;
+    step?.start?.();
+    return Boolean(step);
+  }
+
+  function frame(now) {
+    let time = Math.min(64, now - last) * speed;
+    last = now;
+    while (step || nextStep()) {
+      const use = Math.min(step.dur - elapsed, time);
+      elapsed += use;
+      time -= use;
+      step.run?.(step.dur ? elapsed / step.dur : 1);
+      if (elapsed < step.dur) break;
+      step.end?.();
+      step = null;
+    }
+    scene.render();
+    const busy = Boolean(step) || steps.length > 0 || shown < target;
+    raf = busy ? requestAnimationFrame(frame) : 0;
+    if (!busy) setBusy(false);
+  }
+
+  // Frames run only while something moves, and never in a hidden tab.
+  function run() {
+    if (raf || destroyed || document.hidden) return;
+    last = performance.now();
+    raf = requestAnimationFrame(frame);
+  }
+
+  function onVisibility() {
+    if (document.hidden) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    } else if (step || steps.length || shown < target) {
+      run();
+    }
+  }
+
+  function resize() {
+    scene.setSize(stage.clientWidth, stage.clientHeight);
+    if (!raf) scene.render();
+  }
+
+  const observer = new ResizeObserver(resize);
+  document.addEventListener("visibilitychange", onVisibility);
+  scene.setSize(stage.clientWidth, stage.clientHeight);
+  snap(state.sets.length);
+  observer.observe(stage);
+
+  return {
+    // Draws the new state. Animates only the sets that are new.
+    update(next) {
+      if (destroyed) return;
+      const sameCourse = seedFor(next) === course.seed && next.goalSets === course.goalSets;
+      const count = next.sets.length;
+      current = next;
+      colors = discColors(next.sets);
+      if (!sameCourse) course = buildCourse(next.goalSets, seedFor(next));
+      if (!sameCourse || count < target || motion.matches) {
+        if (!sameCourse) scene.holeNumber = 0;
+        snap(count);
+        return;
+      }
+      if (count - shown > 6) snap(count - 6);
+      target = count;
+      refreshText();
+      if (shown < target) {
+        setBusy(true);
+        run();
+      }
+    },
+
+    // Stops all timers and removes everything from `container`.
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
+      scene.dispose();
+      container.replaceChildren();
+    },
+  };
+}

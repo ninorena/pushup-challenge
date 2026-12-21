@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Disc golf demo · Push</title>
+<style>
+:root { color-scheme: light dark; --bg: #f6f5f2; --card: #ffffff; --text: #1d1d1b; --muted: #6b6a66; --line: #e2e0da; --accent: #2f6fde; --on-accent: #ffffff; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #151514; --card: #1f1f1d; --text: #ecebe7; --muted: #9c9a94; --line: #34332f; --accent: #6b9cf0; --on-accent: #151514; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 560px; margin: 0 auto; padding: 12px 16px 32px; }
+h1 { margin: 0; font-size: 1.25rem; }
+.muted { color: var(--muted); margin: 2px 0 0; font-size: 0.9rem; }
+#describe { margin: 8px 0; font-weight: 600; }
+#game { height: 62vh; height: 62svh; min-height: 320px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+button, select { height: 44px; padding: 0 14px; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+button.main { flex: 1 1 100%; background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 700; }
+button:not(.main) { flex: 1 1 0; white-space: nowrap; }
+fieldset { margin: 16px 0 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+legend { padding: 0 6px; font-size: 0.9rem; color: var(--muted); }
+fieldset label { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 6px 0; }
+fieldset select { margin-left: auto; }
+input[type="checkbox"] { width: 22px; height: 22px; margin: 0 0 0 auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Disc golf demo</h1>
+  <p class="muted">Example players. Nothing is saved.</p>
+  <p id="describe" aria-live="polite"></p>
+  <div id="game"></div>
+  <p id="nowebgl" class="muted" hidden>This device cannot draw the 3D scene. The line above is the game in text.</p>
+  <div class="row">
+    <button class="main" id="log1" type="button">Log a set</button>
+    <button id="log5" type="button">Log 5 sets</button>
+    <button id="undo" type="button">Undo</button>
+    <button id="restart" type="button">Start again</button>
+  </div>
+  <fieldset>
+    <legend>Demo settings</legend>
+    <label>Next thrower <select id="thrower"></select></label>
+    <label>Circle size (starts again)
+      <select id="size"><option value="3">3 people</option><option value="5" selected>5 people</option><option value="8">8 people</option></select>
+    </label>
+    <label>Give the players medals <input id="medals" type="checkbox"></label>
+  </fieldset>
+</main>
+<script type="module">
+import { mount, describe } from "./index.js";
+
+const OTHERS = ["Ana", "Dee", "Gus", "Ivy", "Lou", "Max", "Sam"];
+const MEDALS = ["Bronze", "Silver", "Gold", "Platinum"];
+const query = new URLSearchParams(location.search);
+const $ = (id) => document.getElementById(id);
+const iso = (day) => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+
+// The week starts on Monday. Add ?week=2026-12-28 to the address to see another course.
+const today = new Date();
+const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7));
+const from = query.get("week") || iso(monday);
+const sunday = new Date(`${from}T12:00:00`);
+sunday.setDate(sunday.getDate() + 6);
+
+let names = [];
+let sets = [];
+let game = null;
+
+function state() {
+  const size = names.length;
+  return {
+    circle: { id: "demo", name: "Demo circle" },
+    week: { from, to: iso(sunday), number: 10 },
+    // 7 sets each is the example goal. Add ?goal=75 to the address to change it.
+    goalSets: Number(query.get("goal")) || 7 * size,
+    sets: sets.map((person) => ({ person, date: iso(today) })),
+    players: names.map((name, i) => ({
+      name,
+      sets: sets.filter((person) => person === name).length,
+      you: name === "Nick",
+      medal: $("medals").checked ? MEDALS[i % (MEDALS.length + 1)] ?? null : null,
+    })),
+    feet: sets.length * 12,
+  };
+}
+
+function show() {
+  const now = state();
+  $("describe").textContent = describe(now);
+  game?.update(now);
+}
+
+function start() {
+  game?.destroy();
+  names = [...OTHERS.slice(0, Number($("size").value) - 1), "Nick"].sort();
+  sets = [];
+  $("thrower").replaceChildren(new Option("Take turns", ""), ...names.map((name) => new Option(name, name)));
+  game = mount($("game"), state());
+  $("game").hidden = !game;
+  $("nowebgl").hidden = Boolean(game);
+  show();
+}
+
+function log(count) {
+  for (let i = 0; i < count; i++) sets.push($("thrower").value || names[sets.length % names.length]);
+  show();
+}
+
+$("log1").addEventListener("click", () => log(1));
+$("log5").addEventListener("click", () => log(5));
+$("undo").addEventListener("click", () => { sets.pop(); show(); });
+$("restart").addEventListener("click", start);
+$("size").addEventListener("change", start);
+$("medals").addEventListener("change", show);
+start();
+</script>
+</body>
+</html>
