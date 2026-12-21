@@ -68,7 +68,8 @@ export function createScene() {
 
   const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.6, 1), lambert(0x5f7f5c, { flatShading: true }), TREES);
   const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 0.4, 1, 6), lambert(0xb5a58c), TREES);
-  scene.add(crowns, trunks);
+  const pines = new THREE.InstancedMesh(new THREE.ConeGeometry(2.2, 7, 7), lambert(0x3f6b46, { flatShading: true }), TREES);
+  scene.add(crowns, trunks, pines);
 
   // The park: a lagoon on one side of the hole and a railroad on the other.
   // `park.scale.x` is 1 when the lagoon is on the right, and -1 on the left.
@@ -175,14 +176,19 @@ export function createScene() {
     const random = rng(`${seed}|trees|${hole.number}`);
     for (let i = 0; i < TREES; i++) {
       const t = i < TREES - 5 ? random() : 1.05 + random() * 0.3;
-      const toWater = random() < 0.3 ? 1 : -1;
+      // Very few trees are along the railroad. The last tall tree can be the
+      // large tree that hangs over the water of the hole.
+      const guard = hole.guard && i === TALL - 1;
+      const toWater = guard || random() < 0.8 ? 1 : -1;
       const offset = FAIRWAY_WIDTH / 2 + 3.5 + random() * 16;
       along(Math.min(t, 1), toWater * hole.side * offset, b);
       if (t > 1) b.z = -length * t;
       const across = clamp(b.x * hole.side, -RAILS + 5, shore - 3);
-      b.x = across * hole.side;
-      const size = 0.75 + random() * 0.7;
+      if (!guard) b.x = across * hole.side;
+      const size = guard ? 2.1 : 0.75 + random() * 0.7;
       const tall = i < TALL;
+      const pine = tall && !guard && random() < 0.35;
+      if (guard) b.set((hole.guard === "right" ? 1 : -1) * 7.5, 0, -length * 0.62);
       const trunk = tall ? 5.5 * size : 0.01;
       dummy.scale.set(size, trunk, size);
       dummy.position.set(b.x, trunk / 2, b.z);
@@ -192,8 +198,17 @@ export function createScene() {
       else dummy.scale.set(size * 0.9, size * 0.5, size * 0.9);
       dummy.position.y = tall ? trunk + 2.4 * size : 0.9 * size;
       dummy.updateMatrix();
-      crowns.setMatrixAt(i, dummy.matrix);
+      const crown = dummy.matrix.clone();
+      dummy.scale.setScalar(0);
+      dummy.updateMatrix();
+      crowns.setMatrixAt(i, pine ? dummy.matrix : crown);
+      dummy.scale.setScalar(size);
+      dummy.position.y = trunk * 0.5 + 3.2 * size;
+      dummy.updateMatrix();
+      if (!pine) dummy.matrix.makeScale(0, 0, 0);
+      pines.setMatrixAt(i, dummy.matrix);
     }
+    pines.instanceMatrix.needsUpdate = true;
     trunks.instanceMatrix.needsUpdate = true;
     crowns.instanceMatrix.needsUpdate = true;
   }

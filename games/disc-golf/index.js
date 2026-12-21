@@ -12,7 +12,7 @@ const CSS = `
 .dg-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .dg-sign,.dg-done,.dg-thrower{position:absolute;padding:4px 9px;border-radius:7px;font-weight:700;color:#1d1d1b;background:rgba(255,255,255,.92)}
 .dg-sign{left:8px;top:8px}
-.dg-done{right:8px;top:8px;background:#f2c14e}
+.dg-done{left:8px;top:42px;background:#f2c14e}
 .dg-thrower{left:50%;bottom:10px;transform:translateX(-50%);white-space:nowrap;display:flex;align-items:center;gap:6px}
 .dg-card{flex:0 1 auto;max-height:45%;overflow:auto;padding:8px 2px 0}
 .dg-holes{margin:0;font-weight:700}
@@ -75,8 +75,9 @@ export function mount(container, state) {
   function refreshText() {
     const total = course.holes.length;
     const hole = holeAt(course, scene.holeNumber);
-    const name = hole.bonus ? `Bonus hole ${hole.number - total}` : `Hole ${hole.number}`;
-    sign.textContent = `${name} · par ${hole.coursePar} · ${hole.feet} ft`;
+    const name = `${hole.bonus ? "Bonus · " : ""}Hole ${hole.number}`;
+    const again = hole.round > 1 ? ` (course hole ${hole.courseHole})` : "";
+    sign.textContent = `${name}${again} · par ${hole.par} · ${hole.feet} ft`;
     const p = progress(course, shown);
     const bonusDone = Math.max(0, p.holesDone - total);
     holesLine.textContent = `${Math.min(p.holesDone, total)} of ${plural(total, "hole")} complete`

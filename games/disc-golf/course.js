@@ -3,7 +3,7 @@
 
 import { AQUATIC_PARK } from "./aquatic-park.js";
 
-export const BONUS_PAR = 2;
+export const BONUS_PAR = 3;
 
 // One color for each thrower. None is green, so each shows on the grass.
 export const DISC_COLORS = [
@@ -36,53 +36,49 @@ export function seedFor(state) {
   return `${state.circle.id}|${state.week.from}`;
 }
 
-// 18 holes from 18 sets, 9 holes from 9 to 17 sets, and below 9 one hole for each set.
+// A hole takes its par in sets (Nick, 2026-12-21), and each real hole is a
+// par 3. So the goal of the week gives the number of holes: 35 sets is 11 holes.
 export function holeCount(goalSets) {
-  if (goalSets >= 18) return 18;
-  if (goalSets >= 9) return 9;
-  return goalSets;
+  return Math.max(1, Math.floor(goalSets / 3));
 }
 
-// `par` is the number of sets that complete the hole. `coursePar`, `feet`,
-// `dogleg`, `water` and `creek` are from the real hole. A bonus hole plays the
-// real holes again from hole 1. `side` is the side of the lagoon: 1 is the
-// right (holes 1 to 9, which go south) and -1 is the left (holes 10 to 18).
+// `number` counts the holes of the week. After hole 18 the circle plays the
+// course again from hole 1: `courseHole` is the real hole and `round` is the
+// time around. `par` is the number of sets that complete the hole. `side` is
+// the side of the lagoon: 1 is the right (real holes 1 to 9, which go south)
+// and -1 is the left (10 to 18).
 function makeHole(number, par) {
   const index = (number - 1) % AQUATIC_PARK.holes.length;
   const real = AQUATIC_PARK.holes[index];
   return {
-    number, par, feet: real.feet, coursePar: real.par, pin: real.pin,
-    dogleg: real.dogleg, water: real.water, creek: real.creek, side: index < 9 ? 1 : -1,
+    number, par, feet: real.feet, courseHole: index + 1, round: Math.floor((number - 1) / 18) + 1,
+    pin: real.pin, dogleg: real.dogleg, water: real.water, creek: real.creek, guard: real.guard || null,
+    side: index < 9 ? 1 : -1,
   };
 }
 
-// The pars add up to goalSets, and no two pars differ by more than 1.
-// The longest holes get the extra sets. The holes are the same each week
-// (Nick, 2026-12-21). The seed stays on the course for the scene, which
-// uses it to place the trees of the week.
+// The pars add up to goalSets. Each hole is a par 3. The 1 or 2 sets that
+// remain make the longest holes of the week a par 4. (A goal below 3 sets is
+// one short hole.) The holes are the same each week. The seed stays on the
+// course for the scene, which uses it to place the trees of the week.
 export function buildCourse(goalSets, seed) {
   const goal = Math.max(1, Math.floor(Number(goalSets) || 1));
   const count = holeCount(goal);
-  const base = Math.floor(goal / count);
-  const byLength = AQUATIC_PARK.holes.slice(0, count)
-    .map((hole, i) => ({ i, feet: hole.feet }))
-    .sort((a, b) => b.feet - a.feet || a.i - b.i);
-  const longer = new Set(byLength.slice(0, goal % count).map((hole) => hole.i));
   const holes = [];
-  for (let i = 0; i < count; i++) {
-    holes.push(makeHole(i + 1, base + (longer.has(i) ? 1 : 0)));
-  }
+  for (let i = 0; i < count; i++) holes.push(makeHole(i + 1, Math.min(3, goal)));
+  const longest = [...holes].sort((a, b) => b.feet - a.feet || a.number - b.number);
+  for (let i = 0; goal >= 3 && i < goal - 3 * count; i++) longest[i].par = 4;
   return { holes, goalSets: goal, seed: String(seed) };
 }
 
-// A hole of the course, or the bonus hole with that number.
+// A hole of the week, or the bonus hole with that number: the next real hole.
 export function holeAt(course, number) {
   if (number <= course.holes.length) return course.holes[number - 1];
   return { ...makeHole(number, BONUS_PAR), bonus: true };
 }
 
 // Where the circle is after `setCount` sets. `hole` is the hole in play.
-// Sets after the last hole play bonus holes of par 2.
+// Sets after the last hole play bonus holes of par 3.
 export function progress(course, setCount) {
   const count = Math.max(0, Math.floor(Number(setCount) || 0));
   const total = course.holes.length;
@@ -145,6 +141,6 @@ export function describe(state) {
   const more = `${plural(p.par - p.throwsOnHole, "more set")} to the basket.`;
   if (!p.complete) return `Hole ${p.hole} of ${total}. ${more}`;
   const all = total === 1 ? "The hole is complete." : `All ${total} holes are complete.`;
-  if (count === course.goalSets) return `${all} Each extra set plays a bonus hole.`;
+  if (count === course.goalSets) return `${all} Extra sets play bonus holes.`;
   return `${all} Bonus hole ${p.hole - total}: ${more}`;
 }

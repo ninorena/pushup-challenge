@@ -9,7 +9,9 @@
 //         dogleg and basket coordinates in the caddie book.
 // water   Where the lagoon is, from the notes of each hole: "right", "left",
 //         or "carry" when the throw is over the water. null: the notes name
-//         no lagoon. Hole 18 is "carry" from player reviews, not the notes.
+//         no lagoon. Hole 18 is "carry" from Nick, 2026-12-21.
+// guard   A large tree that hangs over the water on that side (Nick, hole 18).
+// Trees   A mix of kinds, with very few along the railroad (Nick, 2026-12-21).
 // creek   The notes name a creek that is out of bounds when it has water.
 export const AQUATIC_PARK = {
   name: "Aquatic Park",
@@ -31,6 +33,6 @@ export const AQUATIC_PARK = {
     { par: 3, feet: 348, pin: "A", dogleg: { at: 0.3, right: -13 }, water: "left", creek: false },
     { par: 3, feet: 395, pin: "B", dogleg: null, water: "left", creek: true },
     { par: 3, feet: 290, pin: "A", dogleg: null, water: null, creek: true },
-    { par: 3, feet: 195, pin: "A", dogleg: null, water: "carry", creek: false },
+    { par: 3, feet: 195, pin: "A", dogleg: null, water: "carry", creek: false, guard: "right" },
   ],
 };
