@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-title" content="Pushups">
   <meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#151514" media="(prefers-color-scheme: dark)">
-  <link rel="stylesheet" href="style.css?v=2026-12-22">
+  <link rel="stylesheet" href="style.css?v=2026-12-21">
 </head>
 <body>
   <main>
@@ -53,6 +53,11 @@
         <button type="button" id="switch-name" class="link" hidden>Not you? Change the name</button>
       </section>
 
+      <section id="moments" class="card" hidden>
+        <h2>On the climb</h2>
+        <div id="moments-body"></div>
+      </section>
+
       <section class="card">
         <h2>This week</h2>
         <div id="group-body"></div>
@@ -84,7 +89,7 @@
     <section id="page-test" class="card page" hidden>
       <a href="#" class="back">Back</a>
       <h2 tabindex="-1">Max-reps test</h2>
-      <p>One set, as many good pushups as you can. Your target changes from the day you test.</p>
+      <p>One set, as many good pushups as you can. Sunday is max-reps day.</p>
       <p id="test-last" class="muted"></p>
       <p id="test-who" class="muted"></p>
       <form id="test-form" class="test-mode">
@@ -93,6 +98,7 @@
         </label>
         <button type="submit" id="test-submit">Save my test</button>
       </form>
+      <div id="test-choice" class="test-choice" aria-live="polite" hidden></div>
       <div id="test-board" class="test-board"></div>
     </section>
 
@@ -133,6 +139,6 @@
     </section>
 
   </main>
-  <script type="module" src="app.js?v=2026-12-22"></script>
+  <script type="module" src="app.js?v=2026-12-21"></script>
 </body>
 </html>

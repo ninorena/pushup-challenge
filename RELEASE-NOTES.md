@@ -2,7 +2,24 @@
 
 What changed on the site, newest first. The newest entry also shows in the "What's new" box on the page (`whats-new.js`).
 
-## 2026-12-22: Max reps for everyone
+## 2026-12-21: Sunday is max-reps day, and you can cheer each other
+
+**Sunday max-reps test (optional)**
+
+- Every Sunday, do one set of as many good pushups as you can, and save it on the Max-reps test page.
+- Your test goes on the leaderboard on that page.
+- After you save it, you choose once: keep your sets as they are, or set new ones from your new max. You can't change it later.
+- Leave without choosing, and your sets stay as they are. Want to choose again? Do another max-reps test.
+- Week 4 is still retest week. That test sets your target for the next season.
+
+**Cheers**
+
+- When someone does something hard, the page shows it with a Cheer button.
+- You can cheer: 3 days in a row, 5 days in a row, and a new best on a max-reps test.
+- When everyone on the board logs on the same day, the page celebrates it. It hasn't happened yet.
+- You see who cheered you, and what for.
+
+## 2026-12-20: Max reps for everyone
 
 - The Max-reps test page now lists everyone's latest test this season, highest first, and how much each person went up.
 - Beat your last test? The page tells you when you save it.

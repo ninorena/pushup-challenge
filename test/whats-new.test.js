@@ -8,7 +8,8 @@ test("the What's new box shows the newest entry of RELEASE-NOTES.md", () => {
   const newest = notes.split(/^## /m)[1];
   assert.ok(newest.startsWith(whatsNew.date), "newest entry has the same date");
   if (whatsNew.title) assert.ok(newest.startsWith(`${whatsNew.date}: ${whatsNew.title}`), "newest entry has the same title");
-  for (const line of [...whatsNew.paragraphs, ...whatsNew.items]) {
+  const sections = (whatsNew.sections || []).flatMap((s) => [`**${s.heading}**`, ...s.items]);
+  for (const line of [...whatsNew.paragraphs, ...whatsNew.items, ...sections]) {
     assert.ok(newest.includes(line), `RELEASE-NOTES.md is missing: ${line}`);
   }
 });
