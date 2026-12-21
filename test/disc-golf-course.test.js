@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  BONUS_PAR, DISC_COLORS, buildCourse, describe, discColors, holeAt, holeCount, holeScores, progress, view,
+  BONUS_PAR, DISC_COLORS, buildCourse, describe, discColors, holeAt, holeCount, holeScores, progress, scoreText, view,
 } from "../games/disc-golf/course.js";
 import { AQUATIC_PARK } from "../games/disc-golf/aquatic-park.js";
 
@@ -174,4 +174,20 @@ test("only some holes have trees on the water side", () => {
   const course = buildCourse(54, SEED);
   assert.deepEqual(course.holes.filter((h) => h.shoreTrees).map((h) => `${h.number} ${h.shoreTrees}`),
     ["5 half", "6 all", "12 all", "13 few", "14 few", "15 few", "16 all", "17 all"]);
+});
+
+test("the scorecard shows one score against par", () => {
+  assert.equal(scoreText([]), "even");
+  assert.equal(scoreText(["birdie", "par", "bogey"]), "even");
+  assert.equal(scoreText(["birdie", "birdie", "par"]), "-2");
+  assert.equal(scoreText(["bogey", "bogey", "bogey", "par"]), "+3");
+});
+
+test("hole 1 has the data of its tee sign, in each round and as a bonus hole", () => {
+  const course = buildCourse(54, SEED);
+  assert.deepEqual(course.holes.filter((h) => h.sign).map((h) => h.number), [1]);
+  assert.ok(holeAt(course, 19).sign.path.length > 2);
+  // No tree is on the water side of hole 1 (to the right of the fairway, before the basket).
+  assert.equal(course.holes[0].sign.trees.filter(([right, along]) => right > 0 && along < 305).length, 0);
+  for (const hole of AQUATIC_PARK.holes) assert.equal(hole.tee.length + hole.basket.length, 4);
 });

@@ -1,5 +1,6 @@
 // The rules of the disc golf game. Pure functions: no three.js, no page, no data.
-// One set is one throw. The game counts holes completed, never a score against par.
+// One set is one throw. The game counts holes completed. The score against par
+// comes from the dates and the people of the sets, never from the number of throws.
 
 import { AQUATIC_PARK } from "./aquatic-park.js";
 
@@ -54,6 +55,7 @@ function makeHole(number, par) {
     number, par, feet: real.feet, courseHole: index + 1, round: Math.floor((number - 1) / 18) + 1,
     pin: real.pin, dogleg: real.dogleg, water: real.water, creek: real.creek, guard: real.guard || null, shoreTrees: real.shoreTrees || null,
     side: index < 9 ? 1 : -1,
+    sign: real.sign || null,
   };
 }
 
@@ -132,6 +134,13 @@ export function holeScores(course, sets) {
     scores.push(!oneDay ? "bogey" : people >= 3 ? "birdie" : "par");
     start += par;
   }
+}
+
+// One score for the week against par: "-2", "even" or "+3". A birdie is -1,
+// a par is 0 and a bogey is +1.
+export function scoreText(scores) {
+  const total = scores.reduce((sum, score) => sum + (score === "birdie" ? -1 : score === "bogey" ? 1 : 0), 0);
+  return total === 0 ? "even" : total > 0 ? `+${total}` : String(total);
 }
 
 // The color of each thrower, in the order of their first throw this week.

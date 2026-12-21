@@ -1,6 +1,7 @@
 // The disc golf game. It obeys games/CONTRACT.md: it only draws the numbers
 // that the app gives it. The rules are in course.js. The 3D part is in scene.js.
-import { buildCourse, describe, discColors, holeAt, holeScores, progress, seedFor, view } from "./course.js";
+import { AQUATIC_PARK } from "./aquatic-park.js";
+import { buildCourse, describe, discColors, holeAt, holeScores, progress, scoreText, seedFor, view } from "./course.js";
 import { createScene } from "./scene.js";
 
 export { describe };
@@ -10,10 +11,13 @@ const CSS = `
 .dg-stage{position:relative;flex:1 1 auto;min-height:140px;overflow:hidden;border-radius:10px;background:#dfe7ee}
 .dg-auto .dg-stage{aspect-ratio:4/5;max-height:70vh}
 .dg-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-.dg-sign,.dg-done,.dg-thrower{position:absolute;padding:4px 9px;border-radius:7px;font-weight:700;color:#1d1d1b;background:rgba(255,255,255,.92)}
+.dg-sign,.dg-done,.dg-thrower,.dg-gold{position:absolute;padding:4px 9px;border-radius:7px;font-weight:700;color:#1d1d1b;background:rgba(255,255,255,.92)}
 .dg-sign{left:8px;top:8px}
 .dg-done{left:8px;top:42px;background:#f2c14e}
 .dg-thrower{left:50%;bottom:10px;transform:translateX(-50%);white-space:nowrap;display:flex;align-items:center;gap:6px}
+.dg-gold{left:50%;top:38%;transform:translate(-50%,-50%);padding:10px 18px;border-radius:12px;font-size:22px;white-space:nowrap;color:#1d1d1b;background:#f2c14e;box-shadow:0 0 0 6px rgba(242,193,78,.35),0 6px 24px rgba(0,0,0,.25);animation:dg-pop .5s ease-out}
+@keyframes dg-pop{from{transform:translate(-50%,-50%) scale(.4);opacity:0}}
+.dg-map{position:absolute;right:8px;top:8px;width:54px;height:150px;border-radius:7px;background:rgba(255,255,255,.88)}
 .dg-card{flex:0 1 auto;max-height:45%;overflow:auto;padding:8px 2px 0}
 .dg-holes{margin:0;font-weight:700}
 .dg-score{margin:0}
@@ -23,6 +27,10 @@ const CSS = `
 .dg-you .dg-name{font-weight:700}
 .dg-dot{flex:none;width:11px;height:11px;border-radius:50%;border:1px solid currentColor}
 .dg-medal{flex:none;padding:0 6px;border:1px solid currentColor;border-radius:9px;font-size:11px}
+.dg-medal[data-medal="Bronze"]{background:#c98a54;color:#1d1d1b;border-color:#c98a54}
+.dg-medal[data-medal="Silver"]{background:#c9ced3;color:#1d1d1b;border-color:#c9ced3}
+.dg-medal[data-medal="Gold"]{background:#f2c14e;color:#1d1d1b;border-color:#f2c14e}
+.dg-medal[data-medal="Platinum"]{background:#e9f1f4;color:#1d1d1b;border-color:#8fb3c2}
 .dg-sets{flex:none;margin-left:auto;font-variant-numeric:tabular-nums}
 .dg [hidden]{display:none}
 `;
@@ -32,6 +40,43 @@ function el(tag, className, text) {
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+const SVG = "http://www.w3.org/2000/svg";
+function svg(tag, attributes) {
+  const node = document.createElementNS(SVG, tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  return node;
+}
+
+// A small top view of the 18 real holes, with north at the top and the lagoon
+// on the west side. Returns the drawing and one group for each hole.
+function buildMap() {
+  const W = 54;
+  const H = 150;
+  const east = (lon) => lon * 87890;   // metres for each degree at this latitude
+  const south = (lat) => -lat * 111320;
+  const ends = AQUATIC_PARK.holes.map((hole) => [east(hole.tee[1]), south(hole.tee[0]), east(hole.basket[1]), south(hole.basket[0])]);
+  const xs = ends.flatMap((e) => [e[0], e[2]]);
+  const ys = ends.flatMap((e) => [e[1], e[3]]);
+  const scale = Math.min((W - 14) / (Math.max(...xs) - Math.min(...xs)), (H - 14) / (Math.max(...ys) - Math.min(...ys)));
+  const left = (W - (Math.max(...xs) - Math.min(...xs)) * scale) / 2 + 3;
+  const x = (value) => (left + (value - Math.min(...xs)) * scale).toFixed(1);
+  const y = (value) => (7 + (value - Math.min(...ys)) * scale).toFixed(1);
+  const root = svg("svg", { class: "dg-map", viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true" });
+  // The lagoon is to the west of holes 1 to 9.
+  const shore = ends.slice(0, 9).map((e) => `L${x(e[0]) - 6},${y(e[1])} L${x(e[2]) - 6},${y(e[3])}`).join(" ");
+  root.append(svg("path", { d: `M0,0 L${x(ends[0][0]) - 6},0 ${shore} L${x(ends[8][2]) - 6},${H} L0,${H} Z`, fill: "#a9c8d6" }));
+  const holes = ends.map((e) => {
+    const group = svg("g", { "stroke-linecap": "round" });
+    group.append(
+      svg("line", { x1: x(e[0]), y1: y(e[1]), x2: x(e[2]), y2: y(e[3]) }),
+      svg("circle", { cx: x(e[2]), cy: y(e[3]), r: 1.7, stroke: "none" }),
+    );
+    root.append(group);
+    return group;
+  });
+  return { root, holes };
 }
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -47,6 +92,8 @@ export function mount(container, state) {
   const stage = el("div", "dg-stage");
   const sign = el("div", "dg-sign");
   const done = el("div", "dg-done", "Week complete");
+  const gold = el("div", "dg-gold", "Week complete");
+  const map = buildMap();
   const thrower = el("div", "dg-thrower");
   const card = el("div", "dg-card");
   const holesLine = el("p", "dg-holes");
@@ -54,7 +101,8 @@ export function mount(container, state) {
   const list = el("ul", "dg-players");
   scene.dom.setAttribute("aria-hidden", "true");
   thrower.hidden = true;
-  stage.append(scene.dom, sign, done, thrower);
+  gold.hidden = true;
+  stage.append(scene.dom, sign, done, map.root, thrower, gold);
   card.append(holesLine, scoreLine, list);
   root.append(el("style", "", CSS), stage, card);
   container.append(root);
@@ -85,11 +133,20 @@ export function mount(container, state) {
     holesLine.textContent = `${Math.min(p.holesDone, total)} of ${plural(total, "hole")} complete`
       + (bonusDone ? ` · ${plural(bonusDone, "bonus hole")}` : "");
     const scores = holeScores(course, current.sets.slice(0, shown));
-    const count = (score) => scores.filter((one) => one === score).length;
-    scoreLine.textContent = scores.length
-      ? `${plural(count("birdie"), "birdie")} · ${plural(count("par"), "par")} · ${plural(count("bogey"), "bogey")}`
-      : "";
+    scoreLine.textContent = scores.length ? `Score: ${scoreText(scores)}` : "";
     done.hidden = !p.complete;
+
+    // The course map: a completed hole is clear, the hole in play is orange,
+    // and each hole that the circle has not reached is in fog.
+    const now = (scene.holeNumber - 1) % map.holes.length;
+    map.holes.forEach((group, i) => {
+      const state = i === now ? "now" : i < p.holesDone ? "done" : "fog";
+      const color = { now: "#e4572e", done: "#2f6b3a", fog: "#5d6b73" }[state];
+      group.setAttribute("stroke", color);
+      group.setAttribute("fill", color);
+      group.setAttribute("stroke-width", state === "now" ? 2.6 : 1.6);
+      group.setAttribute("opacity", state === "fog" ? 0.3 : 1);
+    });
 
     // A set that has not flown yet is not on the scorecard yet.
     const waiting = new Map();
@@ -99,7 +156,11 @@ export function mount(container, state) {
       const dot = el("span", "dg-dot");
       if (colors.has(player.name)) dot.style.background = colors.get(player.name);
       row.append(dot, el("span", "dg-name", player.you ? `${player.name} (you)` : player.name));
-      if (player.medal) row.append(el("span", "dg-medal", player.medal));
+      if (player.medal) {
+        const medal = el("span", "dg-medal", player.medal);
+        medal.dataset.medal = player.medal;
+        row.append(medal);
+      }
       row.append(el("span", "dg-sets", String(Math.max(0, player.sets - (waiting.get(player.name) || 0)))));
       return row;
     }));
@@ -128,6 +189,8 @@ export function mount(container, state) {
     scene.setFog(0);
     scene.place(scene.lie(v.throws, v.par), colorOf(count));
     thrower.hidden = true;
+    gold.hidden = true;
+    scene.burst(1);
     refreshText();
     setBusy(false);
     scene.render();
@@ -174,6 +237,15 @@ export function mount(container, state) {
       },
     });
     if (into) steps.push({ dur: 550 });
+    // The moment when the last hole of the week is complete: a gold sign and gold sparks.
+    if (index + 1 === course.goalSets) {
+      steps.push({
+        dur: 2200,
+        start() { gold.hidden = false; },
+        run: (k) => scene.burst(k),
+        end() { gold.hidden = true; scene.burst(1); },
+      });
+    }
     steps.push({
       dur: 0,
       end() {
@@ -226,6 +298,7 @@ export function mount(container, state) {
   }
 
   function resize() {
+    map.root.style.display = stage.clientHeight < 250 || stage.clientWidth < 250 ? "none" : "";
     scene.setSize(stage.clientWidth, stage.clientHeight);
     if (!raf) scene.render();
   }
