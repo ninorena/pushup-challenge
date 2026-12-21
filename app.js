@@ -460,7 +460,8 @@ function renderWhatsNew() {
     return;
   }
   box.replaceChildren(
-    el("h2", {}, whatsNew.title || `What's new · ${prettyDate(whatsNew.date)}`),
+    el("p", { class: "update-tag" }, `Update ${whatsNew.number} · ${dayDate(whatsNew.date)}`),
+    el("h2", {}, whatsNew.title || "What's new"),
     ...whatsNew.paragraphs.map((t) => el("p", {}, t)),
     whatsNew.items.length ? el("ul", {}, ...whatsNew.items.map((t) => el("li", {}, t))) : "",
     // Optional: headed lists, for a release with more than one change.

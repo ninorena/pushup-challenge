@@ -27,3 +27,8 @@ test("each address of a page file has the date of the newest release", () => {
     assert.ok(address.endsWith(`?v=${release}`), `${address} must end with ?v=${release}`);
   }
 });
+
+test("the update number counts every entry in RELEASE-NOTES.md", () => {
+  const notes = readFileSync(new URL("../RELEASE-NOTES.md", import.meta.url), "utf8");
+  assert.equal(whatsNew.number, notes.split(/^## /m).length - 1);
+});

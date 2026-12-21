@@ -3,6 +3,8 @@
 // title and button are optional. Without them the box says "What's new" and "Got it".
 export const whatsNew = {
   date: "2026-12-21",
+  // Counts every entry in RELEASE-NOTES.md, this one included. A test checks it.
+  number: 7,
   title: "Sunday is max-reps day, and you can cheer each other",
   paragraphs: [],
   items: [],
