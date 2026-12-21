@@ -1,7 +1,7 @@
-import { config } from "./config.js?v=2026-12-14";
-import { summarize, weekRange, daysBetween, tallestWithin, describe, TEST_EXERCISE, SEASON_WEEKS, exerciseForSet, hasTestFor } from "./challenge.js?v=2026-12-14";
-import { weekly, season } from "./heights.js?v=2026-12-14";
-import { whatsNew } from "./whats-new.js?v=2026-12-14";
+import { config } from "./config.js?v=2026-12-22";
+import { summarize, weekRange, daysBetween, tallestWithin, describe, TEST_EXERCISE, SEASON_WEEKS, exerciseForSet, hasTestFor, cheersIn, CHEER, listed } from "./challenge.js?v=2026-12-22";
+import { weekly, season } from "./heights.js?v=2026-12-22";
+import { whatsNew } from "./whats-new.js?v=2026-12-22";
 
 const $ = (id) => document.getElementById(id);
 const NAME_KEY = "pushup-challenge:name";
@@ -142,6 +142,21 @@ function knownName() {
   return summary.names.find((n) => n.toLowerCase() === currentName.toLowerCase()) || null;
 }
 
+// This week's cheers, from the last successful load: [{ by, to, date }].
+function weekCheers(week) {
+  return week && lastEntries ? cheersIn(lastEntries, week.from, week.to) : [];
+}
+const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+// The names that cheered `name` this week, each once.
+const cheeredBy = (cheers, name) => [...new Set(cheers.filter((c) => sameName(c.to, name)).map((c) => c.by))];
+
+// The line after a saved test: a new best when it beats the test before it.
+function testSaved(reps, before, rest) {
+  return before && reps > before.reps
+    ? `New best: ${reps}, up ${reps - before.reps} from your last test. ${rest}`
+    : `Saved your max-reps test: ${reps}. ${rest}`;
+}
+
 const feetText = (n) => `${n.toLocaleString()} ${n === 1 ? "foot" : "feet"}`;
 // The mountain's name links to its Wikipedia article.
 const mountainLink = (item) => el("a", { href: item.source, target: "_blank", rel: "noopener" }, item.name);
@@ -201,6 +216,9 @@ function renderMe() {
     body.push(el("p", { class: "muted" },
       m && m.target !== null ? `${reps.toLocaleString()} of ${m.target.toLocaleString()} reps this week, ${m.steps} of ${m.goal} steps.` : `${reps.toLocaleString()} reps this week.`,
       size ? ` Your sets: about ${size}, one step each.` : ""));
+    if (m && m.bestTest) body.push(el("p", { class: "good" }, `New best this week: ${m.bestTest.reps}, up ${m.bestTest.gain}.`));
+    const fans = cheeredBy(weekCheers(week), known);
+    if (fans.length) body.push(el("p", {}, `${listed(fans)} cheered you this week.`));
     if (week && week.seasonWeek === SEASON_WEEKS) {
       body.push(el("p", { class: "muted" }, "Retest week: ", el("a", { href: "#test" }, "do a new max-reps test"), ` this week. You need it to log sets in season ${week.season + 1}.`));
     }
@@ -270,6 +288,7 @@ function renderGroup(week) {
   );
   const known = knownName();
   const rows = [...week.members].sort((a, b) => (b.name === known) - (a.name === known));
+  const cheers = weekCheers(week);
   const list = el("ul", { class: "board" });
   for (const m of rows) {
     const unit = m.steps === 1 ? "step" : "steps";
@@ -282,9 +301,32 @@ function renderGroup(week) {
       el("span", { class: "who" }, m.name, m.name === known ? el("span", { class: "muted you" }, " (you)") : ""),
       el("span", { class: m.goal > 0 && m.steps >= m.goal ? "climbed good" : "climbed" }, text),
       m.goal > 0 ? el("span", { class: "bar", "aria-hidden": "true" }, el("span", { style: `width: ${Math.round(full * 100)}%` })) : "",
+      extras(m, known, cheers),
     ));
   }
   box.append(list);
+}
+
+// Under a name on the board: a new best this week, who cheered them, and a Cheer button.
+function extras(m, known, cheers) {
+  const fans = cheeredBy(cheers, m.name);
+  const parts = [];
+  if (m.bestTest) parts.push(el("span", { class: "good" }, `New best: ${m.bestTest.reps}, up ${m.bestTest.gain}`));
+  if (fans.length) parts.push(el("span", { class: "muted" }, `Cheered by ${listed(fans)}`));
+  // A known person can cheer anyone else once a day. A second tap takes the cheer back.
+  if (known && !sameName(known, m.name)) {
+    const today = localDate();
+    const done = cheers.some((c) => sameName(c.by, known) && sameName(c.to, m.name) && c.date === today);
+    const button = el("button", { type: "button", class: "secondary cheer", "aria-pressed": String(done), "aria-label": done ? `You cheered ${m.name} today. Take it back` : `Cheer ${m.name}` }, done ? "Cheered" : "Cheer");
+    button.addEventListener("click", async () => {
+      lastLogged = null;
+      if (await save({ name: known, date: today, reps: done ? -1 : 1, exercise: CHEER + m.name }, button)) {
+        $("form-status").textContent = done ? `Took back your cheer for ${m.name}.` : `You cheered ${m.name}.`;
+      }
+    });
+    parts.push(button);
+  }
+  return parts.length ? el("div", { class: "extras" }, ...parts) : "";
 }
 
 // The mountain of last week, and the mountain of a season that just ended, until the person closes the card.
@@ -498,7 +540,7 @@ async function refresh() {
 // After a save with no reply: check whether the entry reached the log anyway.
 async function landed(entry) {
   if (!lastEntries) return false;
-  const same = (e) => e.name === entry.name && e.date === entry.date && e.reps === entry.reps;
+  const same = (e) => e.name === entry.name && e.date === entry.date && e.reps === entry.reps && (e.exercise || "pushups") === (entry.exercise || "pushups");
   const before = lastEntries.filter(same).length;
   try {
     return (await store.list()).filter(same).length > before;
@@ -564,6 +606,7 @@ $("log-form").addEventListener("submit", async (event) => {
   if (taken) return fail(`${taken} is already in the challenge. If that's you, pick your name from the list. If not, add your last initial, for example ${taken} R.`, "new-name");
   if (!Number.isInteger(reps) || reps < 1) return fail("Enter a whole number of pushups, 1 or more.", "reps");
   // A person with no test logs their first set as their test.
+  const before = known && summary ? summary.lastTests[known] : null;
   const entry = { name: known || picked, date: localDate(), reps, exercise: exerciseForSet(known || picked, summary ? summary.tests : {}, localDate(), config) };
   if (!(await save(entry, $("submit")))) return;
   $("reps").value = "";
@@ -571,7 +614,7 @@ $("log-form").addEventListener("submit", async (event) => {
   if (entry.exercise === TEST_EXERCISE) {
     // A test has no Undo, as on the test page: a negative test entry would not remove it.
     lastLogged = null;
-    $("form-status").textContent = `Saved your max-reps test: ${reps}. Your target starts today. Wrong number? Save a new test on the Max-reps test page.`;
+    $("form-status").textContent = testSaved(reps, before, "Your target starts today. Wrong number? Save a new test on the Max-reps test page.");
   } else {
     showLogged(entry);
   }
@@ -583,10 +626,11 @@ $("test-form").addEventListener("submit", async (event) => {
   const reps = Number($("test-reps").value);
   $("test-reps").removeAttribute("aria-invalid");
   if (!Number.isInteger(reps) || reps < 1) return fail("Enter a whole number of pushups, 1 or more.", "test-reps");
+  const before = summary ? summary.lastTests[knownName()] : null;
   if (!(await save({ name: knownName(), date: localDate(), reps, exercise: TEST_EXERCISE }, $("test-submit")))) return;
   $("test-reps").value = "";
   lastLogged = null;
-  $("form-status").textContent = `Saved your max-reps test: ${reps}. Your target changes from today.`;
+  $("form-status").textContent = testSaved(reps, before, "Your target changes from today.");
   location.hash = "";
 });
 

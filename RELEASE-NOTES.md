@@ -2,6 +2,15 @@
 
 What changed on the site, newest first. The newest entry also shows in the "What's new" box on the page (`whats-new.js`).
 
+## 2026-12-22: Cheer a friend
+
+Two small things on the board.
+
+- Tap Cheer next to a friend's name on the board. You can cheer each friend once a day. Tap again to take it back.
+- Your card shows who cheered you this week.
+- Beat your last max-reps test? The board shows your new best for the rest of that week.
+- Week 4, Jan 4 to 10, is retest week. That's your next chance at a new best.
+
 ## 2026-12-14: Season 2 starts with a max-reps test
 
 From now on, every season starts with a max-reps test. You log sets after your test.
