@@ -6,6 +6,10 @@ import { rng } from "./course.js";
 const SKY = 0xdfe7ee;
 const FAIRWAY_WIDTH = 8;
 const TREES = 30;
+const TALL = 18;    // the first trees are tall. The others are bushes.
+const SHORE = 20;   // the distance from the tee line to the lagoon
+const RAILS = 27;   // the distance from the tee line to the railroad
+const TIES = 170;
 const BASKET_REST = 1.75; // the height of a disc that lies in the basket
 const BASKET_TOP = 3.9;   // the height at which a disc hits the chains
 
@@ -47,9 +51,10 @@ export function createScene() {
     return mesh;
   };
 
-  const ground = add(new THREE.PlaneGeometry(2400, 2400), lambert(0x7fa66a));
+  const ground = add(new THREE.PlaneGeometry(2400, 2400), lambert(0x8aa66b));
   ground.rotation.x = -Math.PI / 2;
   const fairway = add(new THREE.BufferGeometry(), lambert(0xa9cc86, { side: THREE.DoubleSide }));
+  const path = add(new THREE.BufferGeometry(), lambert(0xcdbf9f, { side: THREE.DoubleSide }));
   const tee = add(new THREE.BoxGeometry(3.4, 0.16, 5), lambert(0x8c8f94), 0, 0.08, 0.6);
 
   const basket = new THREE.Group();
@@ -60,9 +65,28 @@ export function createScene() {
   add(new THREE.CylinderGeometry(1.2, 1.2, 0.08, 16), metal, 0, 1.44, 0, basket);
   add(new THREE.CylinderGeometry(1.6, 1.6, 0.4, 16, 1, true), lambert(0xf2c14e, { side: THREE.DoubleSide }), 0, 4.8, 0, basket);
 
-  const crowns = new THREE.InstancedMesh(new THREE.ConeGeometry(2.3, 6.5, 7), lambert(0x3f6b46), TREES);
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.4, 0.4, 1.6, 6), lambert(0x6b5540), TREES);
+  const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.6, 1), lambert(0x5f7f5c, { flatShading: true }), TREES);
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3, 0.4, 1, 6), lambert(0xb5a58c), TREES);
   scene.add(crowns, trunks);
+
+  // The park: a lagoon on one side of the hole and a railroad on the other.
+  // `park.scale.x` is 1 when the lagoon is on the right, and -1 on the left.
+  const park = new THREE.Group();
+  scene.add(park);
+  const water = lambert(0x7fa9bd);
+  add(new THREE.PlaneGeometry(600, 2400), water, SHORE + 300, 0.02, 0, park).rotation.x = -Math.PI / 2;
+  const inlet = add(new THREE.PlaneGeometry(SHORE + 9, 1), water, SHORE / 2 - 4.5, 0.05, 0, park);
+  inlet.rotation.x = -Math.PI / 2;
+  const haze = { fog: false };
+  const farShore = add(new THREE.BoxGeometry(40, 2, 2400), lambert(0x9fb3a6, haze), SHORE + 330, 1, 0, park);
+  const skyline = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), lambert(0xb4c2d1, haze), 16);
+  park.add(skyline);
+  add(new THREE.BoxGeometry(6, 0.3, 2400), lambert(0x9a9388), -RAILS, 0.15, 0, park);
+  const steel = lambert(0x4a4a4a);
+  add(new THREE.BoxGeometry(0.2, 0.25, 2400), steel, -RAILS - 1.1, 0.45, 0, park);
+  add(new THREE.BoxGeometry(0.2, 0.25, 2400), steel, -RAILS + 1.1, 0.45, 0, park);
+  const ties = new THREE.InstancedMesh(new THREE.BoxGeometry(3.6, 0.12, 0.5), lambert(0x5c4a3a), TIES);
+  park.add(ties);
 
   const disc = add(new THREE.CylinderGeometry(1, 1, 0.16, 24), lambert(0xf7f7f2));
   const shadow = add(
@@ -91,39 +115,73 @@ export function createScene() {
     return out;
   }
 
-  function buildFairway() {
+  // A flat strip along the fairway: `center` units to the right of its middle.
+  function buildStrip(mesh, center, width, y) {
     const steps = 28;
     const positions = [];
     const normals = [];
     const index = [];
     for (let i = 0; i <= steps; i++) {
-      for (const side of [FAIRWAY_WIDTH / 2, -FAIRWAY_WIDTH / 2]) {
+      for (const side of [center + width / 2, center - width / 2]) {
         along(i / steps, side, b);
-        positions.push(b.x, 0.03, b.z);
+        positions.push(b.x, y, b.z);
         normals.push(0, 1, 0);
       }
       if (i < steps) index.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
     }
-    fairway.geometry.dispose();
-    fairway.geometry = new THREE.BufferGeometry();
-    fairway.geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    fairway.geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
-    fairway.geometry.setIndex(index);
+    mesh.geometry.dispose();
+    mesh.geometry = new THREE.BufferGeometry();
+    mesh.geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    mesh.geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+    mesh.geometry.setIndex(index);
   }
 
+  // The lagoon, the railroad and the far skyline, on the correct sides.
+  function buildPark() {
+    park.scale.x = hole.side;
+    inlet.visible = hole.water;
+    inlet.scale.y = length * 0.16;
+    inlet.position.z = -length * 0.66;
+    const random = rng(`skyline|${hole.side}`);
+    for (let i = 0; i < 16; i++) {
+      const tall = 10 + random() * 34 + (i > 5 && i < 11 ? 30 : 0);
+      dummy.scale.set(9 + random() * 6, tall, 9);
+      dummy.position.set(SHORE + 345, tall / 2, -length - 30 - i * 13);
+      dummy.updateMatrix();
+      skyline.setMatrixAt(i, dummy.matrix);
+    }
+    skyline.instanceMatrix.needsUpdate = true;
+    dummy.scale.setScalar(1);
+    for (let i = 0; i < TIES; i++) {
+      dummy.position.set(-RAILS, 0.34, 70 - i * 2.4);
+      dummy.updateMatrix();
+      ties.setMatrixAt(i, dummy.matrix);
+    }
+    ties.instanceMatrix.needsUpdate = true;
+  }
+
+  // Eucalyptus-like trees and low bushes. Most are on the railroad side.
+  // None is in the lagoon or on the tracks.
   function buildTrees() {
     const random = rng(`${seed}|trees|${hole.number}`);
     for (let i = 0; i < TREES; i++) {
-      const t = i < TREES - 5 ? random() : 1.05 + random() * 0.25;
-      const side = (random() < 0.5 ? -1 : 1) * (FAIRWAY_WIDTH / 2 + 4 + random() * 18);
-      if (t <= 1) along(t, side, b);
-      else b.set(side, 0, -length * t);
-      const size = 0.8 + random() * 0.8;
-      dummy.scale.setScalar(size);
-      dummy.position.set(b.x, 0.8 * size, b.z);
+      const t = i < TREES - 5 ? random() : 1.05 + random() * 0.3;
+      const toWater = random() < 0.3 ? 1 : -1;
+      const offset = FAIRWAY_WIDTH / 2 + 3.5 + random() * 16;
+      along(Math.min(t, 1), toWater * hole.side * offset, b);
+      if (t > 1) b.z = -length * t;
+      const across = clamp(b.x * hole.side, -RAILS + 5, SHORE - 3);
+      b.x = across * hole.side;
+      const size = 0.75 + random() * 0.7;
+      const tall = i < TALL;
+      const trunk = tall ? 5.5 * size : 0.01;
+      dummy.scale.set(size, trunk, size);
+      dummy.position.set(b.x, trunk / 2, b.z);
       dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);
-      dummy.position.y = 4.6 * size;
+      if (tall) dummy.scale.set(size, size * 1.35, size);
+      else dummy.scale.set(size * 0.9, size * 0.5, size * 0.9);
+      dummy.position.y = tall ? trunk + 2.4 * size : 0.9 * size;
       dummy.updateMatrix();
       crowns.setMatrixAt(i, dummy.matrix);
     }
@@ -183,8 +241,10 @@ export function createScene() {
         new THREE.Vector3(hole.bend * length * 0.45, 0, -length * 0.5),
         new THREE.Vector3(0, 0, -length),
       );
-      buildFairway();
+      buildStrip(fairway, 0, FAIRWAY_WIDTH, 0.03);
+      buildStrip(path, -hole.side * 8.5, 2.2, 0.04);
       buildTrees();
+      buildPark();
       tee.position.set(0, 0.08, 0.6);
       basket.position.set(0, 0, -length);
       fitCamera();
@@ -196,7 +256,10 @@ export function createScene() {
       if (throws <= 0) return out.set(0, 0.3, 0);
       if (throws >= par) return out.set(0, BASKET_REST, -length);
       const random = rng(`${seed}|lie|${hole.number}|${throws}`);
-      return along(throws / par, (random() * 2 - 1) * 2.4, out).setY(0.12);
+      // A disc does not stop in the water that crosses holes 8 and 18.
+      let t = throws / par;
+      if (hole.water && t > 0.55 && t < 0.77) t = t < 0.66 ? 0.53 : 0.79;
+      return along(t, (random() * 2 - 1) * 2.4, out).setY(0.12);
     },
 
     place(position, color) {

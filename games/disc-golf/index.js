@@ -66,7 +66,6 @@ export function mount(container, state) {
   let steps = [];   // the animation steps that wait
   let step = null;  // the animation step that runs
   let elapsed = 0;
-  let speed = 1;
   let raf = 0;
   let last = 0;
   let destroyed = false;
@@ -77,7 +76,7 @@ export function mount(container, state) {
     const total = course.holes.length;
     const hole = holeAt(course, scene.holeNumber);
     const name = hole.bonus ? `Bonus hole ${hole.number - total}` : `Hole ${hole.number}`;
-    sign.textContent = `${name} · par ${hole.par} · ${hole.feet} ft`;
+    sign.textContent = `${name} · par ${hole.coursePar} · ${hole.feet} ft`;
     const p = progress(course, shown);
     const bonusDone = Math.max(0, p.holesDone - total);
     holesLine.textContent = `${Math.min(p.holesDone, total)} of ${plural(total, "hole")} complete`
@@ -151,7 +150,6 @@ export function mount(container, state) {
     const into = p.throwsOnHole + 1 === p.par;
     let from;
     let to;
-    speed = Math.min(2.5, 1 + 0.4 * (target - shown - 1));
     if (scene.holeNumber !== p.hole) steps.push(...moveTo(p.hole));
     steps.push({
       dur: into ? 1500 : 1250,
@@ -186,7 +184,7 @@ export function mount(container, state) {
   }
 
   function frame(now) {
-    let time = Math.min(64, now - last) * speed;
+    let time = Math.min(64, now - last);
     last = now;
     while (step || nextStep()) {
       const use = Math.min(step.dur - elapsed, time);
@@ -244,7 +242,8 @@ export function mount(container, state) {
         snap(count);
         return;
       }
-      if (count - shown > 6) snap(count - 6);
+      // More than 3 new sets: only the last 3 fly. The others show at once.
+      if (count - shown > 3) snap(count - 3);
       target = count;
       refreshText();
       if (shown < target) {

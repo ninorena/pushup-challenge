@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   BONUS_PAR, DISC_COLORS, buildCourse, describe, discColors, holeAt, holeCount, progress, view,
 } from "../games/disc-golf/course.js";
+import { AQUATIC_PARK } from "../games/disc-golf/aquatic-park.js";
 
 const GOALS = [1, 8, 9, 17, 18, 35, 36, 75];
 const SEED = "c1|2026-12-21";
@@ -136,4 +137,23 @@ test("D8: each thrower keeps one color for the week, and more sets do not change
   const later = discColors([...sets, { person: "Kirby" }, { person: "Nick" }]);
   for (const [name, color] of colors) assert.equal(later.get(name), color);
   assert.equal(new Set(DISC_COLORS).size, DISC_COLORS.length);
+});
+
+test("the course has the pars and the lengths of Aquatic Park", () => {
+  assert.equal(AQUATIC_PARK.holes.length, 18);
+  assert.equal(AQUATIC_PARK.holes.reduce((sum, hole) => sum + hole.feet, 0), 5443);
+  assert.equal(AQUATIC_PARK.holes.reduce((sum, hole) => sum + hole.par, 0), 54);
+  const course = buildCourse(75, SEED);
+  assert.deepEqual(course.holes.map((h) => h.feet), AQUATIC_PARK.holes.map((h) => h.feet));
+  assert.ok(course.holes.every((h) => h.coursePar === 3));
+  assert.deepEqual(course.holes.filter((h) => h.water).map((h) => h.number), [8, 18]);
+  assert.deepEqual(buildCourse(12, SEED).holes.map((h) => h.feet), AQUATIC_PARK.holes.slice(0, 9).map((h) => h.feet));
+  assert.equal(holeAt(course, 19).feet, 305);
+  assert.equal(holeAt(course, 26).water, true);
+});
+
+test("D4: the longest holes get the extra sets", () => {
+  // 75 sets on 18 holes: 4 each, and 5 on the 3 longest (11 and 16 at 395 ft, 5 at 354 ft).
+  const course = buildCourse(75, SEED);
+  assert.deepEqual(course.holes.filter((h) => h.par === 5).map((h) => h.number), [5, 11, 16]);
 });

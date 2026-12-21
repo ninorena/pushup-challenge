@@ -1,6 +1,8 @@
 // The rules of the disc golf game. Pure functions: no three.js, no page, no data.
 // One set is one throw. The game counts holes completed, never a score against par.
 
+import { AQUATIC_PARK } from "./aquatic-park.js";
+
 export const BONUS_PAR = 2;
 
 // One color for each thrower. None is green, so each shows on the grass.
@@ -41,27 +43,31 @@ export function holeCount(goalSets) {
   return goalSets;
 }
 
+// `par` is the number of sets that complete the hole. `coursePar` and `feet`
+// are the par and the length of the real hole. A bonus hole plays the real
+// holes again from hole 1. The lagoon is on the right on the way out (holes 1
+// to 9) and on the left on the way back.
 function makeHole(seed, number, par) {
+  const real = AQUATIC_PARK.holes[(number - 1) % AQUATIC_PARK.holes.length];
   const random = rng(`${seed}|hole|${number}`);
-  const feet = 5 * Math.round((110 + 85 * Math.min(par, 6) + random() * 90) / 5);
   const straight = random() < 0.3;
   const bend = straight ? 0 : Math.round((random() * 2 - 1) * 100) / 100;
-  return { number, par, feet, bend };
+  const side = (number - 1) % 18 < 9 ? 1 : -1;
+  return { number, par, feet: real.feet, bend, coursePar: real.par, water: Boolean(real.water), side };
 }
 
 // The pars add up to goalSets, and no two pars differ by more than 1.
-// `bend` is -1 (hard left) to 1 (hard right). 0 is straight.
+// The longest holes get the extra sets. The holes are the same each week.
+// The seed of the week moves each basket: `bend` is -1 (hard left) to 1
+// (hard right), and 0 is straight.
 export function buildCourse(goalSets, seed) {
   const goal = Math.max(1, Math.floor(Number(goalSets) || 1));
   const count = holeCount(goal);
   const base = Math.floor(goal / count);
-  const random = rng(`${seed}|pars`);
-  const order = Array.from({ length: count }, (_, i) => i);
-  for (let i = count - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [order[i], order[j]] = [order[j], order[i]];
-  }
-  const longer = new Set(order.slice(0, goal % count));
+  const byLength = AQUATIC_PARK.holes.slice(0, count)
+    .map((hole, i) => ({ i, feet: hole.feet }))
+    .sort((a, b) => b.feet - a.feet || a.i - b.i);
+  const longer = new Set(byLength.slice(0, goal % count).map((hole) => hole.i));
   const holes = [];
   for (let i = 0; i < count; i++) {
     holes.push(makeHole(seed, i + 1, base + (longer.has(i) ? 1 : 0)));
