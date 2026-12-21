@@ -1,5 +1,5 @@
 import { config } from "./config.js?v=2026-12-22";
-import { summarize, weekRange, daysBetween, tallestWithin, describe, TEST_EXERCISE, SEASON_WEEKS, exerciseForSet, hasTestFor, cheersIn, CHEER, listed } from "./challenge.js?v=2026-12-22";
+import { summarize, weekRange, daysBetween, tallestWithin, describe, TEST_EXERCISE, SEASON_WEEKS, exerciseForSet, hasTestFor, testBoard } from "./challenge.js?v=2026-12-22";
 import { weekly, season } from "./heights.js?v=2026-12-22";
 import { whatsNew } from "./whats-new.js?v=2026-12-22";
 
@@ -142,15 +142,7 @@ function knownName() {
   return summary.names.find((n) => n.toLowerCase() === currentName.toLowerCase()) || null;
 }
 
-// This week's cheers, from the last successful load: [{ by, to, date }].
-function weekCheers(week) {
-  return week && lastEntries ? cheersIn(lastEntries, week.from, week.to) : [];
-}
-const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
-// The names that cheered `name` this week, each once.
-const cheeredBy = (cheers, name) => [...new Set(cheers.filter((c) => sameName(c.to, name)).map((c) => c.by))];
-
-// The line after a saved test: a new best when it beats the test before it.
+// The line after a saved test: a new best when it beats the person's last test.
 function testSaved(reps, before, rest) {
   return before && reps > before.reps
     ? `New best: ${reps}, up ${reps - before.reps} from your last test. ${rest}`
@@ -216,9 +208,6 @@ function renderMe() {
     body.push(el("p", { class: "muted" },
       m && m.target !== null ? `${reps.toLocaleString()} of ${m.target.toLocaleString()} reps this week, ${m.steps} of ${m.goal} steps.` : `${reps.toLocaleString()} reps this week.`,
       size ? ` Your sets: about ${size}, one step each.` : ""));
-    if (m && m.bestTest) body.push(el("p", { class: "good" }, `New best this week: ${m.bestTest.reps}, up ${m.bestTest.gain}.`));
-    const fans = cheeredBy(weekCheers(week), known);
-    if (fans.length) body.push(el("p", {}, `${listed(fans)} cheered you this week.`));
     if (week && week.seasonWeek === SEASON_WEEKS) {
       body.push(el("p", { class: "muted" }, "Retest week: ", el("a", { href: "#test" }, "do a new max-reps test"), ` this week. You need it to log sets in season ${week.season + 1}.`));
     }
@@ -288,7 +277,6 @@ function renderGroup(week) {
   );
   const known = knownName();
   const rows = [...week.members].sort((a, b) => (b.name === known) - (a.name === known));
-  const cheers = weekCheers(week);
   const list = el("ul", { class: "board" });
   for (const m of rows) {
     const unit = m.steps === 1 ? "step" : "steps";
@@ -301,32 +289,9 @@ function renderGroup(week) {
       el("span", { class: "who" }, m.name, m.name === known ? el("span", { class: "muted you" }, " (you)") : ""),
       el("span", { class: m.goal > 0 && m.steps >= m.goal ? "climbed good" : "climbed" }, text),
       m.goal > 0 ? el("span", { class: "bar", "aria-hidden": "true" }, el("span", { style: `width: ${Math.round(full * 100)}%` })) : "",
-      extras(m, known, cheers),
     ));
   }
   box.append(list);
-}
-
-// Under a name on the board: a new best this week, who cheered them, and a Cheer button.
-function extras(m, known, cheers) {
-  const fans = cheeredBy(cheers, m.name);
-  const parts = [];
-  if (m.bestTest) parts.push(el("span", { class: "good" }, `New best: ${m.bestTest.reps}, up ${m.bestTest.gain}`));
-  if (fans.length) parts.push(el("span", { class: "muted" }, `Cheered by ${listed(fans)}`));
-  // A known person can cheer anyone else once a day. A second tap takes the cheer back.
-  if (known && !sameName(known, m.name)) {
-    const today = localDate();
-    const done = cheers.some((c) => sameName(c.by, known) && sameName(c.to, m.name) && c.date === today);
-    const button = el("button", { type: "button", class: "secondary cheer", "aria-pressed": String(done), "aria-label": done ? `You cheered ${m.name} today. Take it back` : `Cheer ${m.name}` }, done ? "Cheered" : "Cheer");
-    button.addEventListener("click", async () => {
-      lastLogged = null;
-      if (await save({ name: known, date: today, reps: done ? -1 : 1, exercise: CHEER + m.name }, button)) {
-        $("form-status").textContent = done ? `Took back your cheer for ${m.name}.` : `You cheered ${m.name}.`;
-      }
-    });
-    parts.push(button);
-  }
-  return parts.length ? el("div", { class: "extras" }, ...parts) : "";
 }
 
 // The mountain of last week, and the mountain of a season that just ended, until the person closes the card.
@@ -458,8 +423,31 @@ function renderPages() {
   }
   const last = known ? summary.lastTests[known] : null;
   $("test-last").textContent = last ? `Last test: ${last.reps} on ${prettyDate(last.date)}` : "No test yet.";
+  renderTestBoard(known);
   $("take-off").checked = false;
   $("day-submit").textContent = "Log reps";
+}
+
+// The max-reps board on the test page: everyone's latest test this season, highest first.
+function renderTestBoard(known) {
+  const box = $("test-board");
+  const rows = testBoard(summary.tests, localDate(), config);
+  box.replaceChildren(el("h3", {}, "Max reps this season"));
+  if (rows.length === 0) {
+    box.append(el("p", { class: "muted" }, "Nobody has tested this season yet."));
+    return;
+  }
+  const change = (c) => (c === null ? "First test" : c > 0 ? `+${c}` : c === 0 ? "Same" : `${c}`);
+  box.append(table(
+    [["Name"], ["Max", "num"], ["Change", "num"]],
+    rows.map((r) => el(
+      "tr", r.name === known ? { class: "you" } : {},
+      el("td", {}, r.name, r.name === known ? el("span", { class: "muted" }, " (you)") : "", el("div", { class: "muted nowrap" }, prettyDate(r.date))),
+      el("td", { class: "num" }, String(r.reps)),
+      el("td", { class: r.change > 0 ? "num good" : "num" }, change(r.change)),
+    )),
+  ));
+  box.append(el("p", { class: "muted" }, "Each person tests in their own kind of pushup: wall, box, knee or full. Change is from their test before."));
 }
 
 // The second mountain, on the #bridges page. Only the link under the group climb leads to it.
@@ -540,7 +528,7 @@ async function refresh() {
 // After a save with no reply: check whether the entry reached the log anyway.
 async function landed(entry) {
   if (!lastEntries) return false;
-  const same = (e) => e.name === entry.name && e.date === entry.date && e.reps === entry.reps && (e.exercise || "pushups") === (entry.exercise || "pushups");
+  const same = (e) => e.name === entry.name && e.date === entry.date && e.reps === entry.reps;
   const before = lastEntries.filter(same).length;
   try {
     return (await store.list()).filter(same).length > before;

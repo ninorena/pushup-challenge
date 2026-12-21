@@ -3,15 +3,12 @@
 // title and button are optional. Without them the box says "What's new" and "Got it".
 export const whatsNew = {
   date: "2026-12-22",
-  title: "Cheer a friend",
-  paragraphs: [
-    "Two small things on the board.",
-  ],
+  title: "Max reps for everyone",
+  paragraphs: [],
   items: [
-    "Tap Cheer next to a friend's name on the board. You can cheer each friend once a day. Tap again to take it back.",
-    "Your card shows who cheered you this week.",
-    "Beat your last max-reps test? The board shows your new best for the rest of that week.",
-    "Week 4, Jan 4 to 10, is retest week. That's your next chance at a new best.",
+    "The Max-reps test page now lists everyone's latest test this season, highest first, and how much each person went up.",
+    "Beat your last test? The page tells you when you save it.",
+    "Week 4, Jan 4 to 10, is retest week. That's your next chance to move up the list.",
   ],
 };
 

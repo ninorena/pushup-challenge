@@ -123,38 +123,19 @@ function nameKey(name) {
   return name.trim().toLowerCase();
 }
 
-// A test in a week that beats the test logged before it. tests: [{ date, reps }]
-// in the order they were logged. Returns the best one, { reps, gain }, or null.
-export function testGain(tests, from, to) {
-  let best = null;
-  tests.forEach((t, i) => {
-    if (i === 0 || t.date < from || t.date > to) return;
-    const gain = t.reps - tests[i - 1].reps;
-    if (gain > 0 && (!best || t.reps > best.reps)) best = { reps: t.reps, gain };
-  });
-  return best;
-}
-
-// A cheer is an entry with the exercise "cheer:" and the cheered name, and reps 1.
-// Reps -1 takes it back. A person cheers each friend at most once a day.
-export const CHEER = "cheer:";
-
-// The cheers from `from` to `to`: [{ by, to, date }], one for each person, friend and day
-// whose cheer entries add up to more than 0. Not a cheer for oneself.
-export function cheersIn(entries, from, to) {
-  const net = new Map();
-  for (const e of entries) {
-    const exercise = String(e.exercise || "");
-    if (!exercise.startsWith(CHEER) || e.date < from || e.date > to) continue;
-    const by = String(e.name || "").trim();
-    const target = exercise.slice(CHEER.length).trim();
-    if (!by || !target || nameKey(by) === nameKey(target)) continue;
-    const key = [nameKey(by), nameKey(target), e.date].join("\n");
-    const c = net.get(key) || { by, to: target, date: e.date, n: 0 };
-    c.n += Number(e.reps) || 0;
-    net.set(key, c);
-  }
-  return [...net.values()].filter((c) => c.n > 0).map(({ by, to, date }) => ({ by, to, date }));
+// The max-reps board for the season of `day`: each person whose tests count for that
+// season, with their latest test and the change from the test before it (null for a
+// first test). testsByName: name -> [{ date, reps }]. Highest test first.
+export function testBoard(testsByName, day, config) {
+  return Object.entries(testsByName)
+    .filter(([, tests]) => hasTestFor(tests, day, config))
+    .map(([name, tests]) => {
+      const byDate = [...tests].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+      const last = byDate.at(-1);
+      const before = byDate.at(-2);
+      return { name, reps: last.reps, date: last.date, change: before ? last.reps - before.reps : null };
+    })
+    .sort((a, b) => b.reps - a.reps || a.name.localeCompare(b.name));
 }
 
 // The days a person came back: they logged, and their previous logging day was
@@ -195,7 +176,7 @@ const THE_COUNTRY = /^United |Republic|Islands$|^(Netherlands|Philippines|Isle o
 // A range reads with "the", except an island, a region or one peak that Wikidata gives as the range.
 const THE_RANGE = { test: (name) => !/ Island$|^(Annapurna|Babeldaob|Bláfjöll|Coloane|Corfu|Curaçao|Higashiyama|Rumija|Saint Barthélemy|Saint Martin|Saxon Switzerland|Snowdonia|Søhøjlandet|Torfajökull|Trotternish)$/.test(name) };
 const withThe = (name, rule) => (rule.test(name) ? `the ${name}` : name);
-export const listed = (names) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+const listed = (names) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 // One or two sentences from the country and range of a mountain ({ name, country: [..], range? }).
 export function describe(item) {
@@ -262,8 +243,6 @@ export function summarize(entries, today, config) {
         // What the target will be next week, so a person who just tested can see it.
         nextTarget: nextSw ? targetForWeek(seasonTests(p.tests, nextFrom, config), nextFrom, config) : null,
         comebacks: p.comebacks.filter((d) => d >= range.from && d <= range.to),
-        // A test this week that beats the one before it: { reps, gain }, or null.
-        bestTest: testGain(p.tests, range.from, range.to),
       });
     }
     members.sort((a, b) => a.name.localeCompare(b.name));

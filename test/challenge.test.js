@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { weekOf, weekRange, seasonWeek, targetForWeek, comebackDays, setSize, summarize, multiplierOn, stepsFor, setsPerWeek, tallestWithin, describe, exerciseForSet, hasTestFor, testCountsFrom, testGain, cheersIn, TEST_EXERCISE } from "../challenge.js";
+import { weekOf, weekRange, seasonWeek, targetForWeek, comebackDays, setSize, summarize, multiplierOn, stepsFor, setsPerWeek, tallestWithin, describe, exerciseForSet, hasTestFor, testCountsFrom, testBoard, TEST_EXERCISE } from "../challenge.js";
 import { weekly, season } from "../heights.js";
 
 // Weeks 1 and 2 (Oct 26, Nov 2) are before seasons. Season 1 is weeks 3 to 6
@@ -396,46 +396,17 @@ test("in a new season, a person has no target until they test", () => {
   assert.ok(s.weeks[2].members.find((x) => x.name === "Nick").goal > 0); // season 1 (week of Nov 9) keeps his target
 });
 
-test("a new best is a test in the week that beats the test before it", () => {
-  const tests = [{ date: "2026-11-17", reps: 25 }, { date: "2026-12-14", reps: 32 }, { date: "2026-12-16", reps: 30 }];
-  assert.deepEqual(testGain(tests, "2026-12-14", "2026-12-20"), { reps: 32, gain: 7 });
-  assert.equal(testGain(tests, "2026-11-16", "2026-11-22"), null); // a first test is not a new best
-  assert.equal(testGain([{ date: "2026-12-01", reps: 30 }, { date: "2026-12-14", reps: 30 }], "2026-12-14", "2026-12-20"), null); // the same is not better
-});
-
-test("summarize gives each member the new best of the week", () => {
-  const entries = [
-    { name: "Ana", date: "2026-12-01", reps: 20, exercise: MAX },
-    { name: "Ana", date: "2026-12-08", reps: 24, exercise: MAX },
-  ];
-  const s = summarize(entries, "2026-12-08", config);
-  assert.deepEqual(member(s, 7, "Ana").bestTest, { reps: 24, gain: 4 });
-  assert.equal(member(s, 6, "Ana").bestTest, null);
-});
-
-test("cheers: one a day for each friend, taken back by -1, never for oneself", () => {
-  const c = (name, date, reps, to = "Mike") => ({ name, date, reps, exercise: `cheer:${to}` });
-  const entries = [
-    c("Josh", "2026-12-21", 1),
-    c("josh ", "2026-12-21", 1), // a second tap the same day is still one cheer
-    c("Kirby", "2026-12-21", 1),
-    c("Kirby", "2026-12-21", -1), // taken back
-    c("Josh", "2026-12-22", 1, "mike"),
-    c("Mike", "2026-12-22", 1), // oneself
-    c("Sean", "2026-12-14", 1), // last week
-    { name: "Sean", date: "2026-12-21", reps: 1, exercise: "pushups" },
-  ];
-  assert.deepEqual(cheersIn(entries, "2026-12-21", "2026-12-27"), [
-    { by: "Josh", to: "Mike", date: "2026-12-21" },
-    { by: "Josh", to: "mike", date: "2026-12-22" },
+test("the max-reps board lists this season's latest tests, highest first, with the change", () => {
+  // Season 2 starts Dec 7; tests from week 4 of season 1 (Nov 30 on) count for it.
+  const tests = {
+    Ana: [{ date: "2026-11-10", reps: 25 }, { date: "2026-12-01", reps: 32 }],
+    Bo: [{ date: "2026-12-08", reps: 15 }],
+    Cy: [{ date: "2026-11-12", reps: 40 }], // season 1 only: not on the board
+    Di: [{ date: "2026-11-10", reps: 32 }, { date: "2026-12-09", reps: 30 }],
+  };
+  assert.deepEqual(testBoard(tests, "2026-12-10", config), [
+    { name: "Ana", reps: 32, date: "2026-12-01", change: 7 },
+    { name: "Di", reps: 30, date: "2026-12-09", change: -2 },
+    { name: "Bo", reps: 15, date: "2026-12-08", change: null },
   ]);
-});
-
-test("cheers do not change reps, steps or names", () => {
-  const entries = [
-    { name: "Ana", date: "2026-12-08", reps: 20, exercise: MAX },
-    { name: "Bo", date: "2026-12-08", reps: 1, exercise: "cheer:Ana" },
-  ];
-  const pushups = entries.filter((e) => !e.exercise || e.exercise === "pushups" || e.exercise === MAX);
-  assert.deepEqual(summarize(pushups, "2026-12-08", config).names, ["Ana"]);
 });
