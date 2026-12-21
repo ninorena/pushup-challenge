@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  BONUS_PAR, DISC_COLORS, buildCourse, describe, discColors, holeAt, holeCount, progress, view,
+  BONUS_PAR, DISC_COLORS, buildCourse, describe, discColors, holeAt, holeCount, holeScores, progress, view,
 } from "../games/disc-golf/course.js";
 import { AQUATIC_PARK } from "../games/disc-golf/aquatic-park.js";
 
@@ -151,4 +151,27 @@ test("D8: each thrower keeps one color for the week, and more sets do not change
   const later = discColors([...sets, { person: "Kirby" }, { person: "Nick" }]);
   for (const [name, color] of colors) assert.equal(later.get(name), color);
   assert.equal(new Set(DISC_COLORS).size, DISC_COLORS.length);
+});
+
+test("scores: a complete hole is a bogey, in one day a par, and in one day by 3 people a birdie", () => {
+  const course = buildCourse(36, SEED);
+  const set = (person, date) => ({ person, date: `2026-12-${date}` });
+  const sets = [
+    set("Ana", 21), set("Gus", 21), set("Nick", 21),  // hole 1: one day, 3 people
+    set("Ana", 21), set("Ana", 21), set("Gus", 21),   // hole 2: one day, 2 people
+    set("Ana", 21), set("Gus", 22), set("Nick", 22),  // hole 3: two days
+    set("Nick", 22), set("Nick", 22), set("Nick", 22), // hole 4: one day, 1 person
+    set("Ana", 23), set("Gus", 23),                   // hole 5: not complete
+  ];
+  assert.deepEqual(holeScores(course, sets), ["birdie", "par", "bogey", "par"]);
+  assert.deepEqual(holeScores(course, []), []);
+  // A par 4: 4 sets in one day from 3 people is a birdie.
+  const long = buildCourse(4, SEED);
+  assert.deepEqual(holeScores(long, [set("Ana", 21), set("Ana", 21), set("Gus", 21), set("Nick", 21)]), ["birdie"]);
+});
+
+test("only some holes have trees on the water side", () => {
+  const course = buildCourse(54, SEED);
+  assert.deepEqual(course.holes.filter((h) => h.shoreTrees).map((h) => `${h.number} ${h.shoreTrees}`),
+    ["5 half", "6 all", "12 all", "13 few", "14 few", "15 few", "16 all", "17 all"]);
 });

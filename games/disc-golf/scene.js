@@ -188,11 +188,17 @@ export function createScene() {
       const size = guard ? 2.1 : 0.75 + random() * 0.7;
       const tall = i < TALL;
       const pine = tall && !guard && random() < 0.35;
+      // Only some holes have trees on the water side.
+      const few = random() < 0.5;
+      const kind = hole.shoreTrees;
+      const hidden = toWater > 0 && !guard && !(kind === "all"
+        || (kind === "half" && t < 0.5) || (kind === "few" && t < 0.5 && few));
       if (guard) b.set((hole.guard === "right" ? 1 : -1) * 7.5, 0, -length * 0.62);
       const trunk = tall ? 5.5 * size : 0.01;
       dummy.scale.set(size, trunk, size);
       dummy.position.set(b.x, trunk / 2, b.z);
       dummy.updateMatrix();
+      if (hidden) dummy.matrix.makeScale(0, 0, 0);
       trunks.setMatrixAt(i, dummy.matrix);
       if (tall) dummy.scale.set(size, size * 1.35, size);
       else dummy.scale.set(size * 0.9, size * 0.5, size * 0.9);
@@ -201,11 +207,11 @@ export function createScene() {
       const crown = dummy.matrix.clone();
       dummy.scale.setScalar(0);
       dummy.updateMatrix();
-      crowns.setMatrixAt(i, pine ? dummy.matrix : crown);
+      crowns.setMatrixAt(i, pine || hidden ? dummy.matrix : crown);
       dummy.scale.setScalar(size);
       dummy.position.y = trunk * 0.5 + 3.2 * size;
       dummy.updateMatrix();
-      if (!pine) dummy.matrix.makeScale(0, 0, 0);
+      if (!pine || hidden) dummy.matrix.makeScale(0, 0, 0);
       pines.setMatrixAt(i, dummy.matrix);
     }
     pines.instanceMatrix.needsUpdate = true;

@@ -52,7 +52,7 @@ function makeHole(number, par) {
   const real = AQUATIC_PARK.holes[index];
   return {
     number, par, feet: real.feet, courseHole: index + 1, round: Math.floor((number - 1) / 18) + 1,
-    pin: real.pin, dogleg: real.dogleg, water: real.water, creek: real.creek, guard: real.guard || null,
+    pin: real.pin, dogleg: real.dogleg, water: real.water, creek: real.creek, guard: real.guard || null, shoreTrees: real.shoreTrees || null,
     side: index < 9 ? 1 : -1,
   };
 }
@@ -114,6 +114,24 @@ export function view(course, setCount) {
     return { number: total, throws: par, par, inBasket: true };
   }
   return { number: p.hole, throws: p.throwsOnHole, par: p.par, inBasket: false };
+}
+
+// The score of each complete hole (Nick, 2026-12-21). More sets are better,
+// so a score never comes from the number of throws:
+//   "bogey"   the circle completed the hole
+//   "par"     all the sets of the hole have the same date
+//   "birdie"  the same, and 3 or more different people threw
+export function holeScores(course, sets) {
+  const scores = [];
+  for (let number = 1, start = 0; ; number++) {
+    const par = holeAt(course, number).par;
+    const thrown = sets.slice(start, start + par);
+    if (thrown.length < par) return scores;
+    const oneDay = thrown.every((set) => set.date === thrown[0].date);
+    const people = new Set(thrown.map((set) => set.person)).size;
+    scores.push(!oneDay ? "bogey" : people >= 3 ? "birdie" : "par");
+    start += par;
+  }
 }
 
 // The color of each thrower, in the order of their first throw this week.

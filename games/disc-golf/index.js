@@ -1,6 +1,6 @@
 // The disc golf game. It obeys games/CONTRACT.md: it only draws the numbers
 // that the app gives it. The rules are in course.js. The 3D part is in scene.js.
-import { buildCourse, describe, discColors, holeAt, progress, seedFor, view } from "./course.js";
+import { buildCourse, describe, discColors, holeAt, holeScores, progress, seedFor, view } from "./course.js";
 import { createScene } from "./scene.js";
 
 export { describe };
@@ -16,6 +16,7 @@ const CSS = `
 .dg-thrower{left:50%;bottom:10px;transform:translateX(-50%);white-space:nowrap;display:flex;align-items:center;gap:6px}
 .dg-card{flex:0 1 auto;max-height:45%;overflow:auto;padding:8px 2px 0}
 .dg-holes{margin:0;font-weight:700}
+.dg-score{margin:0}
 .dg-players{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:3px 14px;margin:4px 0 0;padding:0;list-style:none}
 .dg-players li{display:flex;align-items:center;gap:6px;min-width:0}
 .dg-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -49,11 +50,12 @@ export function mount(container, state) {
   const thrower = el("div", "dg-thrower");
   const card = el("div", "dg-card");
   const holesLine = el("p", "dg-holes");
+  const scoreLine = el("p", "dg-score");
   const list = el("ul", "dg-players");
   scene.dom.setAttribute("aria-hidden", "true");
   thrower.hidden = true;
   stage.append(scene.dom, sign, done, thrower);
-  card.append(holesLine, list);
+  card.append(holesLine, scoreLine, list);
   root.append(el("style", "", CSS), stage, card);
   container.append(root);
 
@@ -82,6 +84,11 @@ export function mount(container, state) {
     const bonusDone = Math.max(0, p.holesDone - total);
     holesLine.textContent = `${Math.min(p.holesDone, total)} of ${plural(total, "hole")} complete`
       + (bonusDone ? ` · ${plural(bonusDone, "bonus hole")}` : "");
+    const scores = holeScores(course, current.sets.slice(0, shown));
+    const count = (score) => scores.filter((one) => one === score).length;
+    scoreLine.textContent = scores.length
+      ? `${plural(count("birdie"), "birdie")} · ${plural(count("par"), "par")} · ${plural(count("bogey"), "bogey")}`
+      : "";
     done.hidden = !p.complete;
 
     // A set that has not flown yet is not on the scorecard yet.
