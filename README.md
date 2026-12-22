@@ -53,7 +53,7 @@ Every release also puts its date in the address of each page file: `style.css?v=
 
 ## The data
 
-`data.js` is the one interface to the data. The browser never reads a table. It calls six database functions in `supabase/migrations/0001_init.sql`, through the Supabase REST API with the publishable key. Each function needs an invite code or a person token. Row-level security is on for each table with no policy, so the publishable key cannot read a table.
+`data.js` is the one interface to the data. The browser never reads a table. It calls seven database functions in `supabase/migrations/` (`0001_init.sql` and `0002_circle_preview.sql`), through the Supabase REST API with the publishable key. Each function needs an invite code or a person token. With an invite code only, `circle_preview` gives the name and the game of the circle, so that the join page can name it. Row-level security is on for each table with no policy, so the publishable key cannot read a table.
 
 There are two Supabase projects. `push` is production, in `config.js`. `push-staging` is for tests, in `config.staging.js`. The page picks one by its address:
 

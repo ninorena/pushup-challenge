@@ -24,7 +24,7 @@ for (const table of TABLES) {
   check(2, !res.ok || rows === 0, `read ${table}: HTTP ${res.status}${rows === null ? `, ${body && body.message}` : `, ${rows} rows`}`);
 }
 
-// The helper functions refuse the public key too: only the six browser functions answer.
+// The helper functions refuse the public key too: only the browser functions answer.
 for (const [fn, args] of [["_person", { p_token: "x" }], ["_clean_name", { p_name: "x" }], ["_this_monday", {}]]) {
   const res = await fetch(`${staging.supabaseUrl}/rest/v1/rpc/${fn}`, { method: "POST", headers: { apikey: staging.supabaseKey, "Content-Type": "application/json" }, body: JSON.stringify(args) });
   const body = await res.json().catch(() => null);
@@ -44,6 +44,12 @@ try {
   circleIds = [one.id, two.id];
   await a.join(two.invite_code);
   await c.join(two.invite_code, "Cleo");
+
+  // D26. With no token, circle_preview gives the name and the game only, and refuses a wrong code.
+  const preview = await client(backend, box()).preview(two.invite_code);
+  check("D26", JSON.stringify(preview) === JSON.stringify({ name: `${tag}-2`, game: "mountain" }), `preview: ${JSON.stringify(preview)}`);
+  const wrong = await client(backend, box()).preview("not-a-code").then(() => "no error", (e) => e.message);
+  check("D26", wrong === "unknown_circle", `wrong code: ${wrong}`);
   const today = new Date().toISOString().slice(0, 10);
 
   // 3. Person A is in two circles, logs one entry, and it is in the state of each circle.

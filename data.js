@@ -1,7 +1,7 @@
 // The one interface to the data. Pure ES module: it runs in the browser and in Node.
 //
 // A backend has one method, rpc(fn, args), with the names and arguments of the
-// database functions in supabase/migrations/0001_init.sql. There are two backends:
+// database functions in supabase/migrations/ (0001_init.sql, 0002_circle_preview.sql). There are two backends:
 //   - supabaseBackend: the real database, through the Supabase REST API.
 //   - memoryBackend: the same rules in JavaScript, for tests and for demo mode.
 // client() puts the person's token and the entry ids on top of a backend.
@@ -103,6 +103,10 @@ export function memoryBackend(state = {}, { onChange = () => {}, today = () => n
       state.memberships.push({ circle_id: c.id, person_id: p.id, name, joined_at: Date.now() });
       return { token: p.token, circle_id: c.id, name, circles: circlesOf(p.id) };
     },
+    circle_preview({ p_invite_code }) {
+      const c = state.circles.find((x) => x.invite_code === p_invite_code) ?? fail("unknown_circle");
+      return { name: c.name, game: c.game };
+    },
     my_circles({ p_token }) {
       return circlesOf(person(p_token));
     },
@@ -183,6 +187,10 @@ export function client(backend, keep) {
     },
     async createCircle(name, game, myName) {
       return remember(await call("create_circle", { p_token: keep.get() || null, p_name: name, p_game: game, p_my_name: myName }));
+    },
+    // The name and the game of a circle, for the join page (D26). Needs no token.
+    async preview(inviteCode) {
+      return call("circle_preview", { p_invite_code: inviteCode });
     },
     async join(inviteCode, name) {
       return remember(await call("join_circle", { p_invite_code: inviteCode, p_name: name ?? null, p_token: keep.get() || null }));

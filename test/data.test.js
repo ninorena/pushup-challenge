@@ -37,6 +37,17 @@ test("a new person joins with an invite code and a name; a name is unique in a c
   await assert.rejects(person().join("nope", "Ann"), /unknown_circle/);
 });
 
+test("preview gives only the name and the game of a circle, with no token (D26)", async () => {
+  const { person } = setup();
+  const nick = person();
+  const { circle } = await nick.createCircle("Family", "mountain", "Nick");
+  await nick.log({ date: "2026-12-29", reps: 12 });
+  const visitor = person();
+  assert.deepEqual(await visitor.preview(circle.invite_code), { name: "Family", game: "mountain" });
+  assert.equal(visitor.token(), null);
+  await assert.rejects(visitor.preview("nope"), /unknown_circle/);
+});
+
 test("a known person joins a second circle with one tap and keeps their name", async () => {
   const { person } = setup();
   const nick = person();

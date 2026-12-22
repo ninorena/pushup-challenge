@@ -966,6 +966,27 @@ function skipWhatsNew() {
 
 // The join page: an invite link is the site address plus ?c=<invite_code>.
 const inviteCode = params.get("c");
+const JOIN_GAME = {
+  "disc-golf": "This circle plays disc golf: each set you log is a throw.",
+  mountain: "This circle climbs a mountain: each set you log is a step to the summit.",
+};
+// The join page names the circle and its game before the person joins (D26).
+// With no reply, the page keeps its general words and the person can still join.
+async function namePreview() {
+  try {
+    const { name, game } = await api.preview(inviteCode);
+    $("join-title").textContent = `You're invited to ${name}`;
+    if (JOIN_GAME[game]) {
+      $("join-game").textContent = JOIN_GAME[game];
+      $("join-game").hidden = false;
+    }
+  } catch (err) {
+    if (err.message !== "unknown_circle") return;
+    $("join-title").textContent = "This invite link does not work";
+    $("join-intro").textContent = "Ask the person who sent it for a new invite link.";
+    $("join-form").hidden = true;
+  }
+}
 async function showJoin() {
   if (!inviteCode) return false;
   if (api.token()) {
@@ -984,6 +1005,7 @@ async function showJoin() {
       if (name) $("join-intro").textContent = `Join as ${name}, or change the name for this circle. Your sets count in every circle you are in.`;
     } catch { /* an old token: join as a new person */ }
   }
+  await namePreview();
   $("page-join").hidden = false;
   $("page-welcome").hidden = true;
   $("week-label").hidden = true;

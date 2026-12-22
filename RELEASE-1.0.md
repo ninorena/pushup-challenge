@@ -4,7 +4,7 @@ Do these steps in this order, on the same day. Sets that people log in the Sheet
 
 1. In the `push` project, click Connect and copy the Session pooler string. Put the database password in it.
 2. Add this line to `.env` in the worktree: `PUSH_DB_URL=postgresql://...`
-3. In the `push` project, open the SQL editor. Paste all of `supabase/migrations/0001_init.sql`, then click Run.
+3. In the `push` project, open the SQL editor. Paste all of `supabase/migrations/0001_init.sql`, then click Run. Then do the same with `supabase/migrations/0002_circle_preview.sql`.
 4. Run the migration:
 
    ```
