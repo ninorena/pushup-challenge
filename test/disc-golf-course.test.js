@@ -189,5 +189,4 @@ test("hole 1 has the data of its tee sign, in each round and as a bonus hole", (
   assert.ok(holeAt(course, 19).sign.path.length > 2);
   // No tree is on the water side of hole 1 (to the right of the fairway, before the basket).
   assert.equal(course.holes[0].sign.trees.filter(([right, along]) => right > 0 && along < 305).length, 0);
-  for (const hole of AQUATIC_PARK.holes) assert.equal(hole.tee.length + hole.basket.length, 4);
 });

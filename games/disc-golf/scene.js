@@ -128,7 +128,7 @@ export function createScene() {
   const inlet = add(new THREE.PlaneGeometry(SHORE + 9, 1), water, SHORE / 2 - 4.5, 0.05, 0, park);
   inlet.rotation.x = -Math.PI / 2;
   const haze = { fog: false };
-  add(new THREE.BoxGeometry(40, 2, 2400), lambert(0x9fb3a6, haze), SHORE + 330, 1, 0, lagoon);
+  add(new THREE.BoxGeometry(40, 2, 2400), lambert(0x9fb3a6), SHORE + 330, 1, 0, lagoon);
   const skyline = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), lambert(0xb4c2d1, haze), 16);
   park.add(skyline);
   add(new THREE.BoxGeometry(6, 0.3, 2400), lambert(0x9a9388), -RAILS, 0.15, 0, park);
