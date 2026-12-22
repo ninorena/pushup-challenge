@@ -202,14 +202,19 @@ function offFairway(sign, right, along) {
   return right;
 }
 
+// A tree with a fifth item "nick" is one that Nick asked for by name (D18 to
+// D25, 2026-12-22). It may be on the water side. The bush of hole 4 (D20) is
+// in the fairway on purpose, to block part of a straight throw.
 test("the trees of each tee sign obey D12 and keep the fairway clear", () => {
   for (const [index, hole] of AQUATIC_PARK.holes.entries()) {
     const sign = hole.sign;
     const waterSide = sign.waterSide || 1;
-    for (const [right, along, size] of sign.trees) {
+    for (const [right, along, size, kind, nick] of sign.trees) {
       const off = offFairway(sign, right, along);
       const where = `hole ${index + 1} tree [${right}, ${along}]`;
-      if (along > 0 && along < hole.feet) assert.ok(Math.abs(off) >= 12, `${where} is in the fairway`);
+      const blocker = index + 1 === 4 && kind === "b" && nick === "nick";
+      if (along > 0 && along < hole.feet && !blocker) assert.ok(Math.abs(off) >= 12, `${where} is in the fairway`);
+      if (nick === "nick") continue;
       if (off * waterSide <= 0 || along > hole.feet) continue;
       if (hole.guard && size >= 2.5) continue; // the large tree of hole 18
       const half = along <= hole.feet / 2;

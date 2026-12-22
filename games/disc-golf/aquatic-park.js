@@ -28,7 +28,9 @@
 //         polygons of water, `creeks` lines of water `creekWidth` feet wide,
 //         `buildings` more than one building, `rails` the feet to the right of
 //         the tee at which the railroad is, and `waterSide` -1 when the lagoon
-//         is on the left of the shore line. The length of each hole is from the
+//         is on the left of the shore line. A tree with a fifth item "nick"
+//         is one that Nick asked for by name (2026-12-22): it may be on the
+//         water side. The length of each hole is from the
 //         caddie book. The comment above each hole gives the length on its sign
 //         when that is different.
 const HOLE_1_SIGN = {
