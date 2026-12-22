@@ -2,8 +2,8 @@ export const config = {
   // The Supabase project "push" (production). Both values are safe in browser code:
   // the publishable key can only call the database functions (see supabase/migrations/).
   // Find them in the Supabase dashboard: Project Settings > API Keys, or the Connect button.
-  supabaseUrl: "",          // https://<project-ref>.supabase.co
-  supabaseKey: "",          // sb_publishable_...
+  supabaseUrl: "https://ltmhbjschcgcjlnlbgoa.supabase.co",          // https://<project-ref>.supabase.co
+  supabaseKey: "sb_publishable_aQnDzv6PDHIT9qRRWW0xhQ_9laB26lU",  // sb_publishable_: safe in browser code. gitleaks:allow
 
   // Paste the Web app URL from the Google Apps Script deployment here.
   // Leave it empty to run in demo mode, where entries stay in your own browser.
