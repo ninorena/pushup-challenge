@@ -45,4 +45,7 @@ export const config = {
   // The Monday of the first week with medals: the week of the 1.0 release.
   // Past weeks before it show no medals. Change it if the release moves to a later week.
   medalsFrom: "2026-12-28",
+  // From the Monday of this week, each logged entry is one set (Nick, 2026-12-22). Earlier weeks
+  // count sets from reps, as they did then, so the history does not change.
+  countEntriesFrom: "2026-12-28",
 };

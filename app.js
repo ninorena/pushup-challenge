@@ -562,7 +562,7 @@ function renderRules() {
     `Medals: ${medals.map((m) => `${m.sets} sets in a week is ${m.name.toLowerCase()}`).join(", ")}.`,
     "Cheer a friend when they log 3 or 5 days in a row, or set a new best. Each moment shows on the main page for 3 days.",
     "The board shows the sets each person added. It does not show reps.",
-    "Each set at your set size is one set in the game, and reps add up over the week. A target of 3 sets a day for 5 days is 15 sets. The goal of the circle is every target added up, so extra sets cover a friend.",
+    "Each time you log a set, it is one set in the game, whatever the number of reps. A target of 3 sets a day for 5 days is 15 sets. The goal of the circle is every target added up, so extra sets cover a friend.",
     "One rep is one foot. On Monday, the page shows how high the circle climbed and a mountain of that height. After 4 weeks, it shows a bigger mountain for the season.",
     "Skip two weeks in a row and you leave the board until you log again. No penalty.",
     "Logged the wrong number? Tap Undo right after you log. For an older mistake, open \"Another day\".",

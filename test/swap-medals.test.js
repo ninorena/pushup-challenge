@@ -89,3 +89,26 @@ test("gameState: before anyone has a target, the goal is the sets of one target"
   assert.equal(state.goalSets, 15);
   assert.equal(state.sets.length, 1);
 });
+
+test("From countEntriesFrom, each logged entry is one set, whatever its reps", () => {
+  const w = week([
+    { name: "Nick", date: "2026-12-29", reps: 20, exercise: "pushups-max" },
+    { name: "Nick", date: "2026-12-29", reps: 130, exercise: "pushups" },
+    { name: "Nick", date: "2026-12-30", reps: 13, exercise: "pushups" },
+  ]);
+  // The test is a set too: 3 entries, 3 sets, also with a target cut for a Tuesday test.
+  assert.equal(member(w, "Nick").steps, 3);
+  const state = gameState(w, [], "Nick", { id: "c", name: "C" }, config);
+  assert.equal(state.players[0].sets, 3);
+});
+
+test("From countEntriesFrom, Undo and Take off reps each take one set back", () => {
+  const w = week([...tested, { name: "Nick", date: "2026-12-29", reps: -13, exercise: "pushups" }]);
+  assert.equal(member(w, "Nick").steps, 1);
+});
+
+test("Before countEntriesFrom, sets still come from reps, so past weeks do not change", () => {
+  const early = { ...config, countEntriesFrom: "2027-01-04" };
+  const w = summarize(tested.concat({ name: "Nick", date: "2026-12-30", reps: 130, exercise: "pushups" }), "2027-01-03", early).weeks.at(-1);
+  assert.ok(member(w, "Nick").steps > 3);
+});
