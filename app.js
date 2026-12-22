@@ -236,7 +236,9 @@ function renderMoments() {
       button.addEventListener("click", async () => {
         lastLogged = null;
         // The line goes in this card, next to the cheer, not under the log form.
-        if (await run(() => api.cheer(circle.id, m.name, m.kind, m.date), button)) $("moments-body").prepend(el("p", { class: "muted" }, `You cheered ${m.name}.`));
+        const status = el("span");
+        const ok = await run(() => api.cheer(circle.id, m.name, m.kind, m.date), button, status);
+        $("moments-body").prepend(el("p", { class: "muted" }, ok ? `You cheered ${m.name}.` : status.textContent));
       });
       li.append(button);
     }
@@ -335,7 +337,8 @@ function renderMe() {
     // A person who tested before they joined this circle is not on its board until their first set here.
     const goal = m ? m.goal : week ? setsPerWeek(week.from, config) : 0;
     body.push(el("p", { class: "muted" },
-      m && m.target !== null ? `${reps.toLocaleString()} of ${m.target.toLocaleString()} reps this week, ${m.steps} of ${m.goal} sets.` : !m && goal ? `0 of ${goal} sets this week.` : `${reps.toLocaleString()} reps this week.`,
+      // Sets are the goal. The reps target can be cut for a late start, so the card shows reps without it.
+      m && m.target !== null ? `${reps.toLocaleString()} reps and ${m.steps} of ${m.goal} sets this week.` : !m && goal ? `0 of ${goal} sets this week.` : `${reps.toLocaleString()} reps this week.`,
       size ? ` Your sets: about ${size} pushups.` : ""));
     const testedToday = (summary.maxes[known] || []).some((t) => t.date === today);
     if (now().getDay() === 0 && !testedToday && !(week && week.seasonWeek === SEASON_WEEKS)) {
