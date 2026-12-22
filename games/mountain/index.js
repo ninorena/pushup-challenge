@@ -9,14 +9,14 @@ const TOP = [226, 16];
 const CSS = `
 .mt{position:relative;min-height:240px;display:flex;flex-direction:column;justify-content:center}
 .mt svg{width:100%;height:auto;max-height:100%}
-.mt .rock{fill:#8c8a84}
-.mt .trail{stroke:#d8d6d0;stroke-width:3;stroke-dasharray:4 5}
-.mt .climbed{stroke:#2f7d4f;stroke-width:4;stroke-linecap:round}
-.mt .climber{fill:#2f7d4f;stroke:#fff;stroke-width:2}
-.mt .pole{stroke:#555;stroke-width:2}
-.mt .flag{fill:#c9c6bf}
-.mt .flag.reached{fill:#f2c14e}
-.mt .extra{font:700 14px system-ui,sans-serif;fill:#2f7d4f}
+.mt .rock{fill:var(--bar,#e4e1da)}
+.mt .trail{stroke:var(--muted,#77746d);stroke-width:2;stroke-dasharray:2 6;stroke-linecap:round}
+.mt .climbed{stroke:var(--accent,#2f6fb2);stroke-width:4;stroke-linecap:round}
+.mt .climber{fill:var(--accent,#2f6fb2);stroke:var(--card,#fff);stroke-width:3}
+.mt .pole{stroke:var(--muted,#77746d);stroke-width:2}
+.mt .flag{fill:var(--muted,#77746d)}
+.mt .flag.reached{fill:var(--good,#2f7d4f)}
+.mt .extra{font:700 14px system-ui,sans-serif;fill:var(--good,#2f7d4f)}
 .mt-move .climber,.mt-move .climbed{transition:transform .6s ease-out,x2 .6s ease-out,y2 .6s ease-out}
 @media (prefers-reduced-motion: reduce){.mt-move .climber,.mt-move .climbed{transition:none}}
 `;

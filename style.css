@@ -136,3 +136,25 @@ form [aria-invalid="true"] { border-color: var(--warn); }
   button:hover:not(:disabled) { filter: brightness(1.1); }
   button.secondary:hover:not(:disabled) { filter: none; background: var(--bg); }
 }
+
+/* 1.0: the circle menu, the swap and the game. */
+.circle-button { display: block; padding: 2px 0; font-size: 1rem; font-weight: 600; text-decoration: none; }
+.circle-button::after { content: " ▾"; }
+.circle-button[aria-expanded="true"]::after { content: " ▴"; }
+.menu { margin-top: 8px; }
+.menu-list { list-style: none; margin: 0; padding: 0; }
+.menu-list + .menu-list { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
+.menu-list li a, .menu-list li button { display: block; width: 100%; padding: 10px 0; text-align: left; }
+.menu-list button { font-weight: 400; color: var(--accent); background: none; text-decoration: underline; }
+.menu-list button[aria-current="true"] { font-weight: 700; color: var(--text); text-decoration: none; }
+fieldset { border: 0; margin: 0 0 12px; padding: 0; }
+legend { padding: 0; margin-bottom: 8px; font-size: 0.9rem; color: var(--muted); }
+.swap label.check { margin-bottom: 8px; }
+textarea { width: 100%; padding: 10px; font: inherit; font-size: 0.95rem; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; margin: 4px 0 12px; }
+.game.has-game { margin-bottom: 8px; }
+.game.has-game[data-game="disc-golf"] { height: 380px; }
+.medal { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 9px; font-size: 0.8rem; font-weight: 600; color: #1d1d1b; vertical-align: 1px; }
+.medal[data-medal="Bronze"] { background: #c98a54; }
+.medal[data-medal="Silver"] { background: #c9ced3; }
+.medal[data-medal="Gold"] { background: #f2c14e; }
+.medal[data-medal="Platinum"] { background: #e9f1f4; border: 1px solid #8fb3c2; }

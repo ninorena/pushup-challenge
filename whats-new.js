@@ -33,4 +33,4 @@ export const whatsNew = {
 
 // The date of the newest release, silent or not. Each page file address ends with ?v= and this date.
 // A silent release changes only this date, so the "What's new" box stays closed.
-export const release = "2026-12-21";
+export const release = "2026-12-28";
