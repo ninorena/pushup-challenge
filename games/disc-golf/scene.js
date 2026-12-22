@@ -601,6 +601,17 @@ export function createScene() {
       let t = throws / par;
       if (!traced && hole.water === "carry" && t > 0.55 && t < 0.77) t = t < 0.66 ? 0.53 : 0.79;
       const side = (random() * 2 - 1) * (traced ? 0.9 : 2.4);
+      // On a tee sign of a hole whose throw carries the water (8, 10 and 18),
+      // each throw goes on to the first dry place past the water, and past
+      // the throw before it (Nick, 2026-12-22).
+      if (traced && hole.water === "carry") {
+        let carried = 0;
+        for (let k = 1; k <= throws; k++) {
+          carried = Math.max(k / par, carried + 0.06);
+          while (carried < 0.95 && wet(along(carried, 0, out))) carried += 0.02;
+        }
+        t = Math.min(carried, 0.95);
+      }
       along(t, side, out);
       // On a tee sign, a disc that would stop in water stops at the nearest dry place.
       for (let step = 1; traced && wet(out) && step <= 30; step++) {
