@@ -10,6 +10,9 @@ const SIGN_TREE_SIZE = 0.6;   // smaller trees, so that the path and the fairway
 const CREEK_WIDTH = 6;      // feet, when the sign data gives no `creekWidth`
 const CREEKS = 2;           // the most creeks on one tee sign
 const BUILDINGS = 2;        // the most buildings on one tee sign
+const BRIDGES = 2;          // the most footbridges on one tee sign
+const REEDS = 1400;         // the most reeds on one tee sign
+const REED_DENSITY = 3.5;   // reeds in each square unit of an outline
 const TREES = 30;
 const TALL = 18;    // the first trees are tall. The others are bushes.
 const SHORE = 20;   // the distance from the tee line to the lagoon
@@ -84,7 +87,14 @@ export function createScene() {
     add(new THREE.BoxGeometry(2.7, 0.18, 4.5), lambert(0x80858a), 0, 1.39, 0, building);
     return building;
   });
-  const signOnly = [shoreWater, bank, ...edges, ponds, ...creeks, ...buildings];
+  // A footbridge is a thin, flat, wooden box, scaled to its length.
+  const bridges = Array.from({ length: BRIDGES }, () => add(new THREE.BoxGeometry(1, 0.14, 1), lambert(0x9b7653)));
+  // Reeds are thin, tall cones that fill an outline, so that the water mostly does not show.
+  const reeds = new THREE.InstancedMesh(new THREE.ConeGeometry(0.22, 1, 5).translate(0, 0.5, 0), lambert(0xffffff), REEDS);
+  reeds.frustumCulled = false;
+  scene.add(reeds);
+  const reedColors = [new THREE.Color(0xa6a86a), new THREE.Color(0x8c9a5c), new THREE.Color(0xbfae7a)];
+  const signOnly = [shoreWater, bank, ...edges, ponds, ...creeks, ...buildings, ...bridges, reeds];
 
   // The basket: a pole, a tray, a yellow band, and chains from the band to the pole.
   const basket = new THREE.Group();
@@ -292,9 +302,63 @@ export function createScene() {
       building.visible = Boolean(places[i]);
       if (places[i]) building.position.copy(at(places[i]));
     });
+
+    bridges.forEach((bridge, i) => {
+      const ends = traced.bridges?.[i];
+      bridge.visible = Boolean(ends);
+      if (!ends) return;
+      a.copy(at(ends[0]));
+      b.copy(at(ends[1]));
+      bridge.position.addVectors(a, b).multiplyScalar(0.5).setY(0.12);
+      bridge.scale.set(0.9, 1, a.distanceTo(b));
+      bridge.rotation.set(0, Math.atan2(b.x - a.x, b.z - a.z), 0);
+    });
+
+    buildReeds();
   }
 
-  // True when a point of the hole is in the lagoon, a pond or a creek of the tee sign.
+  // Each outline of `reeds` is filled with reeds at places from the seeded
+  // random numbers. The total stays at REEDS or less.
+  function buildReeds() {
+    const random = rng(`reeds|${hole.number}`);
+    let count = 0;
+    for (const { outline, height } of traced.reeds || []) {
+      const rights = outline.map((point) => point[0] / FEET);
+      const aheads = outline.map((point) => point[1] / FEET);
+      const [r0, r1] = [Math.min(...rights), Math.max(...rights)];
+      const [a0, a1] = [Math.min(...aheads), Math.max(...aheads)];
+      let area = 0;
+      for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) area += rights[j] * aheads[i] - rights[i] * aheads[j];
+      const want = Math.abs(area / 2) * REED_DENSITY;
+      for (let placed = 0, tries = 0; placed < want && count < REEDS && tries < want * 4; tries++) {
+        const right = r0 + random() * (r1 - r0);
+        const ahead = a0 + random() * (a1 - a0);
+        if (!inside(outline, right * FEET, ahead * FEET)) continue;
+        const tall = height * (0.7 + random() * 0.45);
+        put(reeds, count, right, 0.03, -ahead, 0.8 + random() * 0.6, tall, 0.8 + random() * 0.6);
+        reeds.setColorAt(count, reedColors[Math.floor(random() * reedColors.length)]);
+        count++;
+        placed++;
+      }
+    }
+    for (let i = count; i < REEDS; i++) reeds.setMatrixAt(i, nothing);
+    reeds.instanceMatrix.needsUpdate = true;
+    if (reeds.instanceColor) reeds.instanceColor.needsUpdate = true;
+    reeds.visible = count > 0;
+  }
+
+  // True when the sign point [right, ahead] is inside a polygon of sign points.
+  function inside(outline, right, ahead) {
+    let found = false;
+    for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+      const [ri, ai] = outline[i];
+      const [rj, aj] = outline[j];
+      if ((ai > ahead) !== (aj > ahead) && right < (rj - ri) * (ahead - ai) / (aj - ai) + ri) found = !found;
+    }
+    return found;
+  }
+
+  // True when a point of the hole is in the lagoon, a pond, reeds or a creek of the tee sign.
   function wet(point) {
     const right = point.x * FEET;
     const ahead = -point.z * FEET;
@@ -311,14 +375,8 @@ export function createScene() {
       }
       if ((right - edge) * (traced.waterSide || 1) > 0) return true;
     }
-    for (const outline of traced.ponds || []) {
-      let inside = false;
-      for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
-        const [ri, ai] = outline[i];
-        const [rj, aj] = outline[j];
-        if ((ai > ahead) !== (aj > ahead) && right < (rj - ri) * (ahead - ai) / (aj - ai) + ri) inside = !inside;
-      }
-      if (inside) return true;
+    for (const outline of [...(traced.ponds || []), ...(traced.reeds || []).map((reed) => reed.outline)]) {
+      if (inside(outline, right, ahead)) return true;
     }
     const reach = (traced.creekWidth || CREEK_WIDTH) / 2 + 2;
     for (const line of traced.creeks || []) {

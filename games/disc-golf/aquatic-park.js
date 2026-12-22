@@ -30,7 +30,10 @@
 //         the tee at which the railroad is, and `waterSide` -1 when the lagoon
 //         is on the left of the shore line. A tree with a fifth item "nick"
 //         is one that Nick asked for by name (2026-12-22): it may be on the
-//         water side. The length of each hole is from the
+//         water side. `reeds` is a list of { outline, height }: a polygon of
+//         points filled with reeds `height` units tall (a unit is 8 ft). A
+//         disc does not stop in reeds. `bridges` is a list of [from, to]
+//         points, each a low footbridge. The length of each hole is from the
 //         caddie book. The comment above each hole gives the length on its sign
 //         when that is different.
 const HOLE_1_SIGN = {
