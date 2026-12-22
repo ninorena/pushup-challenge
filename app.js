@@ -161,8 +161,11 @@ let circleData = null;
 let summary = null;
 // The entry that the Undo button takes back, or null.
 let lastLogged = null;
-// The game on the page: { id, week, controls } or null.
+// The game on the page: { key, controls } or null.
 let game = null;
+// The disc golf game shows its own scorecard with each player, their sets and medal.
+// The page board shows only when that game is not on the page.
+const gameShowsPlayers = () => circle.game === "disc-golf" && !(game && game.key.startsWith(`${circle.id}|`) && !game.controls);
 
 // The person on this device, spelled as in the circle.
 const knownName = () => (circleData ? circleData.me : null);
@@ -373,6 +376,8 @@ async function renderGame(week) {
     box.classList.remove("has-game");
   }
   game = { key, controls };
+  // With no game on the page, the board takes the place of the scorecard.
+  if (!controls && circle.game === "disc-golf") renderGroup(week);
 }
 
 // The card for the group: the game, then one row for each person with their sets and medal.
@@ -383,7 +388,8 @@ function renderGroup(week) {
     box.append(el("p", { class: "muted" }, "Nobody has logged this week yet."));
     return;
   }
-  box.append(el("p", { class: "muted" }, `${feetText(week.feet)} climbed this week. One set moves the game. One rep is one foot.`));
+  if (gameShowsPlayers()) return;
+  box.append(el("p", { class: "muted" }, `${feetText(week.feet)} climbed this week. One set is one step. One rep is one foot.`));
   const known = knownName();
   const rows = [...week.members].sort((a, b) => sameName(b.name, known) - sameName(a.name, known));
   const list = el("ul", { class: "board" });
