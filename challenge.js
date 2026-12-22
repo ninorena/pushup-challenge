@@ -11,6 +11,10 @@ export const BEST_EXERCISE = "pushups-best";
 export const TARGET_EXERCISE = "pushups-target";
 // The entries that belong to the pushup climb. An entry with no exercise is pushups.
 export const PUSHUP_EXERCISES = ["pushups", TEST_EXERCISE, BEST_EXERCISE, TARGET_EXERCISE];
+// A swap: a set of another exercise in place of a pushup set, saved as "swap:<exercise>".
+// It counts as 1 set, adds no feet and no reps to the target, and is never a test (D11).
+export const SWAP = "swap:";
+export const isSwap = (exercise) => String(exercise || "").startsWith(SWAP);
 // The climb: one set is one step. A starter day is this many steps: the suggested sets for a day.
 // Starters are people from before every first set became a test. Their past weeks keep these steps.
 export const STARTER_DAY_STEPS = 3;
@@ -268,8 +272,15 @@ export function summarize(entries, today, config) {
     const week = weekOf(e.date, startDate);
     if (week < 1 || week > currentWeek) continue;
     const key = nameKey(name);
-    if (!people.has(key)) people.set(key, { name, weeks: new Map(), tests: [], maxes: [], dayTotals: new Map() });
+    if (!people.has(key)) people.set(key, { name, weeks: new Map(), tests: [], maxes: [], dayTotals: new Map(), swaps: new Map(), swapDays: new Map() });
     const p = people.get(key);
+    if (isSwap(e.exercise)) {
+      // A swap shows the person in the week with no reps. A negative entry takes a swap back.
+      p.weeks.set(week, p.weeks.get(week) || 0);
+      p.swaps.set(week, (p.swaps.get(week) || 0) + Math.sign(reps));
+      p.swapDays.set(e.date, (p.swapDays.get(e.date) || 0) + Math.sign(reps));
+      continue;
+    }
     if (e.exercise === TEST_EXERCISE || e.exercise === TARGET_EXERCISE) p.tests.push({ date: e.date, reps });
     if (e.exercise === TEST_EXERCISE || e.exercise === BEST_EXERCISE) p.maxes.push({ date: e.date, reps });
     // Choosing new sets adds a target and no reps.
@@ -281,7 +292,9 @@ export function summarize(entries, today, config) {
   for (const p of people.values()) {
     p.firstWeek = Math.min(...p.weeks.keys());
     // A logged day is a day with more than 0 reps in total, so an undo takes the day back.
-    p.days = [...p.dayTotals].filter(([, total]) => total > 0).map(([day]) => day).sort();
+    p.pushupDays = [...p.dayTotals].filter(([, total]) => total > 0).map(([day]) => day);
+    // A day with a swap is a logged day too: the person showed up.
+    p.days = [...new Set([...p.pushupDays, ...[...p.swapDays].filter(([, n]) => n > 0).map(([day]) => day)])].sort();
     p.comebacks = comebackDays(p.days, config.comebackAfterDays);
   }
 
@@ -304,13 +317,20 @@ export function summarize(entries, today, config) {
       const set = target === null ? null : setSize(p.tests.filter((t) => t.date <= range.to), config);
       // One entry for each day, Monday to Sunday: did the person log that day?
       const days = Array.from({ length: 7 }, (_, i) => p.days.includes(isoDate(utcDay(range.from) + i * DAY_MS)));
+      const pushupDays = p.pushupDays.filter((d) => d >= range.from && d <= range.to).length;
+      const swaps = Math.max(0, p.swaps.get(w) || 0);
+      const steps = stepsFor(reps, target, pushupDays, set, goal) + swaps;
       members.push({
         name: p.name,
         reps,
         target,
         days,
-        steps: stepsFor(reps, target, days.filter(Boolean).length, set, goal),
+        set,
+        swaps,
+        steps,
         goal,
+        // The medal of the week (D12), from the first week of medals.
+        medal: config.medalsFrom && range.from >= config.medalsFrom ? medalFor(steps, config) : null,
         // What the target will be next week, so a person who just tested can see it.
         nextTarget: nextSw ? targetForWeek(seasonTests(p.tests, nextFrom, config), nextFrom, config) : null,
         comebacks: p.comebacks.filter((d) => d >= range.from && d <= range.to),
@@ -354,4 +374,60 @@ export function summarize(entries, today, config) {
   // Each person's tests, { date, reps }.
   const tests = Object.fromEntries([...people.values()].map((p) => [p.name, p.tests]));
   return { currentWeek, weeks, seasons, tests, names: [...people.values()].map((p) => p.name).sort(), setSizes, lastTests, maxes, lastMaxes, loggedDays };
+}
+
+// The medal for the sets of one person in one week, or null (D12). config.medals is
+// [{ name, sets, hidden? }] from the lowest to the highest.
+export function medalFor(sets, config) {
+  let best = null;
+  for (const m of config.medals || []) if (sets >= m.sets) best = m.name;
+  return best;
+}
+
+// The state that a game gets (games/CONTRACT.md) for one week of summarize.
+// entries: the entries of the circle that summarize read. me: the name of the person
+// on this device. circle: { id, name }.
+// goalSets is the sets of every person with a target (D17). Before anyone has a target,
+// it is the sets of one target, so the first set does not finish the week.
+export function gameState(week, entries, me, circle, config) {
+  const members = week ? week.members : [];
+  const sets = [];
+  for (const m of members) {
+    // Walk the person's entries of the week in order, and add or take back the sets
+    // that each entry makes. At the end the person has m.steps sets.
+    const mine = entries
+      .map((e, i) => ({ ...e, i }))
+      .filter((e) => nameKey(String(e.name || "")) === nameKey(m.name) && e.date >= week.from && e.date <= week.to)
+      .filter((e) => isSwap(e.exercise) || (PUSHUP_EXERCISES.includes(e.exercise || "pushups") && e.exercise !== TARGET_EXERCISE))
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.i - b.i));
+    let reps = 0;
+    let swaps = 0;
+    const dayTotals = new Map();
+    const list = [];
+    for (const e of mine) {
+      const n = Number(e.reps) || 0;
+      if (isSwap(e.exercise)) swaps += Math.sign(n);
+      else {
+        reps += n;
+        dayTotals.set(e.date, (dayTotals.get(e.date) || 0) + n);
+      }
+      const days = [...dayTotals.values()].filter((t) => t > 0).length;
+      const count = Math.max(0, stepsFor(reps, m.target, days, m.set, m.goal) + Math.max(0, swaps));
+      while (list.length < count) list.push({ person: m.name, date: e.date });
+      list.length = Math.min(list.length, count);
+    }
+    list.length = Math.min(list.length, m.steps);
+    while (list.length < m.steps) list.push({ person: m.name, date: week.to });
+    sets.push(...list.map((x, k) => ({ ...x, k })));
+  }
+  sets.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.k - b.k));
+  const goalSets = week && week.maxSteps > 0 ? week.maxSteps : setsPerWeek(week ? week.from : "9999-12-31", config);
+  return {
+    circle: { id: circle.id, name: circle.name },
+    week: week ? { from: week.from, to: week.to, number: week.week } : null,
+    goalSets: Math.max(1, goalSets),
+    sets: sets.map(({ person, date }) => ({ person, date })),
+    players: members.map((m) => ({ name: m.name, sets: m.steps, you: Boolean(me) && nameKey(m.name) === nameKey(me), medal: m.medal || null })),
+    feet: week ? week.feet : 0,
+  };
 }
