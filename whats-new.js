@@ -1,31 +1,31 @@
 // The latest release note, shown in the "What's new" box until a person closes it.
 // Keep this text the same as the newest entry in RELEASE-NOTES.md. A test checks this.
 // title and button are optional. Without them the box says "What's new" and "Got it".
+// Draft by Claude, 2026-12-22. Nick has not approved this text.
 export const whatsNew = {
-  date: "2026-12-21",
+  date: "2026-12-28",
   // Counts every entry in RELEASE-NOTES.md, this one included. A test checks it.
-  number: 7,
-  title: "Sunday is max-reps day, and you can cheer each other",
-  paragraphs: [],
+  number: 8,
+  title: "Version 1.0, a small Christmas present",
+  paragraphs: ["Thank you for sticking with the challenge through the first versions. This one is for you."],
   items: [],
   sections: [
     {
-      heading: "Sunday max-reps test (optional)",
+      heading: "Do this one time",
       items: [
-        "Every Sunday, do one set of as many good pushups as you can, and save it on the Max-reps test page.",
-        "Your test goes on the leaderboard on that page.",
-        "After you save it, you choose once: keep your sets as they are, or set new ones from your new max. You can't change it later.",
-        "Leave without choosing, and your sets stay as they are. Want to choose again? Do another max-reps test.",
-        "Week 4 is still retest week. That test sets your target for the next season.",
+        "Open the personal link that Nick texted you. It brings you back with all your history.",
+        "Keep that link private. Anyone who has it can log sets as you.",
+        "If you have the icon on your home screen, delete it. Then open your link and add the icon again from that page.",
       ],
     },
     {
-      heading: "Cheers",
+      heading: "What is new",
       items: [
-        "When someone does something hard, the page shows it with a Cheer button.",
-        "You can cheer: 3 days in a row, 5 days in a row, and a new best on a max-reps test.",
-        "When everyone on the board logs on the same day, the page celebrates it. It hasn't happened yet.",
-        "You see who cheered you, and what for.",
+        "Our circle plays disc golf at Aquatic Park now. Each set is one throw.",
+        "Medals: 5 sets in a week is bronze, 10 is silver, and 15 is gold.",
+        "Pushups not feeling good? Tap the link under the Log button, and log a set of squats, glute bridges or something else. It counts as one set.",
+        "You can start your own circle, for example with your family, and invite people with a link. Each set you log counts in every circle you are in.",
+        "The glute bridges page is gone. Log glute bridges as a swap now.",
       ],
     },
   ],
