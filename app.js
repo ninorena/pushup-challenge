@@ -419,6 +419,25 @@ function renderReveal(weeks, seasons) {
     box.hidden = true;
     return;
   }
+  const close = el("button", { type: "button", class: "secondary" }, "Got it");
+  close.addEventListener("click", () => {
+    storageSet(seenKey, String(last.week));
+    box.hidden = true;
+  });
+  // A disc golf circle gets its sets and medals. The mountain heights are for the mountain game.
+  if (circle.game === "disc-golf") {
+    if (last.members.length === 0) {
+      box.hidden = true;
+      return;
+    }
+    box.replaceChildren(
+      el("h2", {}, `Last week: ${plural(last.steps, "set")}`),
+      last.from >= config.medalsFrom ? el("p", {}, medalsText(last) || "No medals last week.") : "",
+      close,
+    );
+    box.hidden = false;
+    return;
+  }
   const peak = tallestWithin(last.feet, weekly);
   box.replaceChildren(
     el("h2", {}, `Last week: ${feetText(last.feet)}`),
@@ -426,11 +445,6 @@ function renderReveal(weeks, seasons) {
   );
   if (peak) box.append(el("p", { class: "muted" }, describe(peak)));
   if (seasonEnded) box.append(...seasonLines(lastSeason));
-  const close = el("button", { type: "button", class: "secondary" }, "Got it");
-  close.addEventListener("click", () => {
-    storageSet(seenKey, String(last.week));
-    box.hidden = true;
-  });
   box.append(close);
   box.hidden = false;
 }
@@ -469,8 +483,12 @@ function renderHistory(weeks, seasons) {
     box.append(el("p", { class: "muted" }, "Finished weeks show up here."));
     return;
   }
-  for (const s of seasons.filter((x) => x && x.complete).reverse()) {
-    box.append(...seasonLines(s));
+  // A disc golf circle gets the sets and medals of each week, with no mountains.
+  const discGolf = circle.game === "disc-golf";
+  if (!discGolf) {
+    for (const s of seasons.filter((x) => x && x.complete).reverse()) {
+      box.append(...seasonLines(s));
+    }
   }
   // Each season gets a heading row, so a week's label is short enough for a narrow phone.
   const rows = [];
@@ -483,6 +501,15 @@ function renderHistory(weeks, seasons) {
     const peak = tallestWithin(w.feet, weekly);
     const label = w.season === null ? `Week ${w.week}` : `Week ${w.seasonWeek}`;
     const medals = medalsText(w);
+    if (discGolf) {
+      rows.push(el(
+        "tr", {},
+        el("td", {}, label, el("div", { class: "muted nowrap" }, shortRange(w.from, w.to))),
+        el("td", { class: "num" }, String(w.steps)),
+        el("td", {}, medals || "–"),
+      ));
+      continue;
+    }
     rows.push(el(
       "tr", {},
       el("td", {}, label, el("div", { class: "muted nowrap" }, shortRange(w.from, w.to))),
@@ -490,7 +517,7 @@ function renderHistory(weeks, seasons) {
       el("td", {}, ...(peak ? [mountainLink(peak), ` (${peak.feet.toLocaleString()} ft)`, el("div", { class: "muted" }, describe(peak))] : ["–"]), medals ? el("div", {}, medals) : ""),
     ));
   }
-  box.append(table([["Week"], ["Feet", "num"], ["Higher than"]], rows));
+  box.append(discGolf ? table([["Week"], ["Sets", "num"], ["Medals"]], rows) : table([["Week"], ["Feet", "num"], ["Higher than"]], rows));
 }
 
 // The "How it works" page: what the challenge is, the first three steps, then the rules.
