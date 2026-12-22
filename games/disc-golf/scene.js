@@ -7,10 +7,14 @@ const SKY = 0xdfe7ee;
 const FAIRWAY_WIDTH = 8;
 const SIGN_FAIRWAY_WIDTH = 3; // a hole that is traced from its tee sign
 const SIGN_TREE_SIZE = 0.6;   // smaller trees, so that the path and the fairway show
+const CREEK_WIDTH = 6;      // feet, when the sign data gives no `creekWidth`
+const CREEKS = 2;           // the most creeks on one tee sign
+const BUILDINGS = 2;        // the most buildings on one tee sign
 const TREES = 30;
 const TALL = 18;    // the first trees are tall. The others are bushes.
 const SHORE = 20;   // the distance from the tee line to the lagoon
 const RAILS = 27;   // the distance from the tee line to the railroad
+const RAIL_GAP = 4; // the least distance from the tee line to the first rail of a tee sign
 const TIES = 170;
 const FEET = 8;     // the feet in one unit of the scene
 const BASKET_REST = 1.75; // the height of a disc that lies in the basket
@@ -45,7 +49,7 @@ export function createScene() {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
   scene.fog = new THREE.Fog(SKY, 50, 200);
-  const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 900);
+  const camera = new THREE.PerspectiveCamera(40, 1, 2, 900);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x71805c, 2.2));
   const sun = new THREE.DirectionalLight(0xffffff, 1.6);
   sun.position.set(30, 60, 20);
@@ -67,15 +71,20 @@ export function createScene() {
   const tee = add(new THREE.BoxGeometry(3.4, 0.16, 5), lambert(0x8c8f94), 0, 0.08, 0.6);
 
   // The parts that only a hole from a tee sign has: the real shore, its bank,
-  // the yellow borders of the path, and a building.
+  // the yellow borders of the path, ponds, creeks and buildings.
   const shoreWater = flat(0x7fa9bd);
   const bank = flat(0xc9b78f);
   const edges = [flat(0xd9c84a), flat(0xd9c84a)];
-  const building = new THREE.Group();
-  scene.add(building);
-  add(new THREE.BoxGeometry(2.3, 1.3, 4.1), lambert(0xcfc6b4), 0, 0.65, 0, building);
-  add(new THREE.BoxGeometry(2.7, 0.18, 4.5), lambert(0x80858a), 0, 1.39, 0, building);
-  const signOnly = [shoreWater, bank, ...edges, building];
+  const ponds = add(new THREE.BufferGeometry(), lambert(0x7fa9bd), 0, 0.035, 0);
+  const creeks = Array.from({ length: CREEKS }, () => flat(0x86a9b4));
+  const buildings = Array.from({ length: BUILDINGS }, () => {
+    const building = new THREE.Group();
+    scene.add(building);
+    add(new THREE.BoxGeometry(2.3, 1.3, 4.1), lambert(0xcfc6b4), 0, 0.65, 0, building);
+    add(new THREE.BoxGeometry(2.7, 0.18, 4.5), lambert(0x80858a), 0, 1.39, 0, building);
+    return building;
+  });
+  const signOnly = [shoreWater, bank, ...edges, ponds, ...creeks, ...buildings];
 
   // The basket: a pole, a tray, a yellow band, and chains from the band to the pole.
   const basket = new THREE.Group();
@@ -131,12 +140,15 @@ export function createScene() {
   add(new THREE.BoxGeometry(40, 2, 2400), lambert(0x9fb3a6), SHORE + 330, 1, 0, lagoon);
   const skyline = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), lambert(0xb4c2d1, haze), 16);
   park.add(skyline);
-  add(new THREE.BoxGeometry(6, 0.3, 2400), lambert(0x9a9388), -RAILS, 0.15, 0, park);
+  // `railroad.position.x` moves the railroad to where a tee sign shows it.
+  const railroad = new THREE.Group();
+  park.add(railroad);
+  add(new THREE.BoxGeometry(6, 0.3, 2400), lambert(0x9a9388), -RAILS, 0.15, 0, railroad);
   const steel = lambert(0x4a4a4a);
-  add(new THREE.BoxGeometry(0.2, 0.25, 2400), steel, -RAILS - 1.1, 0.45, 0, park);
-  add(new THREE.BoxGeometry(0.2, 0.25, 2400), steel, -RAILS + 1.1, 0.45, 0, park);
+  add(new THREE.BoxGeometry(0.2, 0.25, 2400), steel, -RAILS - 1.1, 0.45, 0, railroad);
+  add(new THREE.BoxGeometry(0.2, 0.25, 2400), steel, -RAILS + 1.1, 0.45, 0, railroad);
   const ties = new THREE.InstancedMesh(new THREE.BoxGeometry(3.6, 0.12, 0.5), lambert(0x5c4a3a), TIES);
-  park.add(ties);
+  railroad.add(ties);
 
   const disc = add(new THREE.CylinderGeometry(1, 1, 0.16, 24), lambert(0xf7f7f2));
   const shadow = add(
@@ -232,7 +244,9 @@ export function createScene() {
   }
 
   // The parts that come from the tee sign of the hole: the walking path with
-  // its yellow borders, the real line of the shore, and the building.
+  // its yellow borders, the real line of the shore, ponds, creeks and buildings.
+  // `waterSide` is 1 when the lagoon is on the right of the shore line, and -1
+  // on the left.
   function buildTraced() {
     const width = traced.pathWidth / FEET;
     const pathLine = new THREE.CatmullRomCurve3(traced.path.map(at)).getPoints(72);
@@ -240,20 +254,84 @@ export function createScene() {
     ribbon(edges[0], pathLine, -width / 2, 0.22, 0.05);
     ribbon(edges[1], pathLine, width / 2, 0.22, 0.05);
 
-    const shoreLine = new THREE.CatmullRomCurve3(traced.shore.map(at)).getPoints(48);
-    shoreLine.unshift(shoreLine[0].clone().setZ(400));
-    shoreLine.push(shoreLine[shoreLine.length - 1].clone().setZ(-1400));
-    ribbon(bank, shoreLine, -0.4, 0.8, 0.025);
-    const positions = [];
-    const index = [];
-    shoreLine.forEach((point, i) => {
-      positions.push(point.x, 0.02, point.z, 700, 0.02, point.z);
-      if (i) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2);
-    });
-    setGeometry(shoreWater, positions, index);
+    const waterSide = traced.waterSide || 1;
+    shoreWater.visible = bank.visible = Boolean(traced.shore);
+    if (traced.shore) {
+      const shoreLine = new THREE.CatmullRomCurve3(traced.shore.map(at)).getPoints(48);
+      shoreLine.unshift(shoreLine[0].clone().setZ(150));
+      shoreLine.push(shoreLine[shoreLine.length - 1].clone().setZ(-400));
+      ribbon(bank, shoreLine, -0.4 * waterSide, 0.8, 0.025);
+      const positions = [];
+      const index = [];
+      shoreLine.forEach((point, i) => {
+        positions.push(point.x, 0.035, point.z, 250 * waterSide, 0.035, point.z);
+        // The triangles must face up, so the order turns when the water is on the left.
+        if (i && waterSide > 0) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2);
+        if (i && waterSide < 0) index.push(i * 2 - 2, i * 2, i * 2 - 1, i * 2 - 1, i * 2, i * 2 + 1);
+      });
+      setGeometry(shoreWater, positions, index);
+    }
 
-    building.visible = Boolean(traced.building);
-    if (traced.building) building.position.copy(at(traced.building));
+    // A pond is a polygon of points from the sign. The shape is drawn flat,
+    // so that [right, along] becomes the point at(right, along).
+    ponds.geometry.dispose();
+    ponds.geometry = new THREE.ShapeGeometry((traced.ponds || []).map(
+      (outline) => new THREE.Shape(outline.map(([right, ahead]) => new THREE.Vector2(right / FEET, ahead / FEET))),
+    )).rotateX(-Math.PI / 2);
+    ponds.visible = Boolean(traced.ponds);
+
+    creeks.forEach((creek, i) => {
+      const line = traced.creeks?.[i];
+      creek.visible = Boolean(line);
+      if (!line) return;
+      ribbon(creek, new THREE.CatmullRomCurve3(line.map(at)).getPoints(40), 0, (traced.creekWidth || CREEK_WIDTH) / FEET, 0.038);
+    });
+
+    const places = traced.buildings || (traced.building ? [traced.building] : []);
+    buildings.forEach((building, i) => {
+      building.visible = Boolean(places[i]);
+      if (places[i]) building.position.copy(at(places[i]));
+    });
+  }
+
+  // True when a point of the hole is in the lagoon, a pond or a creek of the tee sign.
+  function wet(point) {
+    const right = point.x * FEET;
+    const ahead = -point.z * FEET;
+    const shoreLine = traced.shore;
+    if (shoreLine) {
+      let edge = shoreLine[ahead < shoreLine[0][1] ? 0 : shoreLine.length - 1][0];
+      for (let i = 1; i < shoreLine.length; i++) {
+        const [r1, a1] = shoreLine[i - 1];
+        const [r2, a2] = shoreLine[i];
+        if ((ahead - a1) * (ahead - a2) <= 0 && a1 !== a2) {
+          edge = r1 + (r2 - r1) * (ahead - a1) / (a2 - a1);
+          break;
+        }
+      }
+      if ((right - edge) * (traced.waterSide || 1) > 0) return true;
+    }
+    for (const outline of traced.ponds || []) {
+      let inside = false;
+      for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+        const [ri, ai] = outline[i];
+        const [rj, aj] = outline[j];
+        if ((ai > ahead) !== (aj > ahead) && right < (rj - ri) * (ahead - ai) / (aj - ai) + ri) inside = !inside;
+      }
+      if (inside) return true;
+    }
+    const reach = (traced.creekWidth || CREEK_WIDTH) / 2 + 2;
+    for (const line of traced.creeks || []) {
+      for (let i = 1; i < line.length; i++) {
+        const [r1, a1] = line[i - 1];
+        const [r2, a2] = line[i];
+        const dr = r2 - r1;
+        const da = a2 - a1;
+        const k = clamp(((right - r1) * dr + (ahead - a1) * da) / (dr * dr + da * da || 1), 0, 1);
+        if (Math.hypot(right - r1 - dr * k, ahead - a1 - da * k) < reach) return true;
+      }
+    }
+    return false;
   }
 
   // The number of the real hole on the post next to the tee.
@@ -279,8 +357,16 @@ export function createScene() {
     park.scale.x = hole.side;
     lagoon.position.x = shore - SHORE;
     lagoonPlane.visible = !traced;
-    inlet.visible = hole.water === "carry";
-    creek.visible = hole.creek;
+    inlet.visible = !traced && hole.water === "carry";
+    creek.visible = !traced && hole.creek;
+    // The railroad is RAILS from the tee line, or where the tee sign shows it.
+    // `rails` is the first rail. It stays at least RAIL_GAP from the tee.
+    if (traced?.rails) {
+      const first = Math.sign(traced.rails) * Math.max(RAIL_GAP, Math.abs(traced.rails) / FEET);
+      railroad.position.x = (first + Math.sign(traced.rails) * 3) * hole.side + RAILS;
+    } else {
+      railroad.position.x = 0;
+    }
     creek.position.z = -length * 0.84;
     inlet.scale.y = length * 0.16;
     inlet.position.z = -length * 0.66;
@@ -416,14 +502,16 @@ export function createScene() {
       api.holeNumber = hole.number;
       length = clamp(hole.feet / FEET, 22, 95);
       // The control point makes the curve go through the dogleg of the real hole.
-      // On a tee sign, the line from the tee to the basket is straight.
+      // On a tee sign, the fairway goes through the `fairway` points, or is straight.
       const control = new THREE.Vector3(0, 0, -length * 0.5);
       if (hole.dogleg && !traced) {
         const u = hole.dogleg.at;
         control.x = hole.dogleg.right / FEET / (2 * u * (1 - u));
         control.z = -length * (u - u * u) / (2 * u * (1 - u));
       }
-      curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0, 0), control, new THREE.Vector3(0, 0, -length));
+      curve = traced?.fairway
+        ? new THREE.CatmullRomCurve3(traced.fairway.map(at), false, "centripetal")
+        : new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0, 0), control, new THREE.Vector3(0, 0, -length));
       shore = hole.water ? SHORE : SHORE + 22;
       const line = curve.getPoints(28);
       ribbon(fairway, line, 0, traced ? SIGN_FAIRWAY_WIDTH : FAIRWAY_WIDTH, 0.03);
@@ -453,8 +541,15 @@ export function createScene() {
       const random = rng(`${seed}|lie|${hole.number}|${throws}`);
       // A disc does not stop in the water that crosses holes 8 and 18.
       let t = throws / par;
-      if (hole.water === "carry" && t > 0.55 && t < 0.77) t = t < 0.66 ? 0.53 : 0.79;
-      return along(t, (random() * 2 - 1) * (traced ? 0.9 : 2.4), out).setY(0.12);
+      if (!traced && hole.water === "carry" && t > 0.55 && t < 0.77) t = t < 0.66 ? 0.53 : 0.79;
+      const side = (random() * 2 - 1) * (traced ? 0.9 : 2.4);
+      along(t, side, out);
+      // On a tee sign, a disc that would stop in water stops at the nearest dry place.
+      for (let step = 1; traced && wet(out) && step <= 30; step++) {
+        const near = t + (step % 2 ? 1 : -1) * Math.ceil(step / 2) * 0.02;
+        along(clamp(near, 0.02, 0.95), side, out);
+      }
+      return out.setY(0.12);
     },
 
     place(position, color) {

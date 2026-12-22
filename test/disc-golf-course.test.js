@@ -183,10 +183,38 @@ test("the scorecard shows one score against par", () => {
   assert.equal(scoreText(["bogey", "bogey", "bogey", "par"]), "+3");
 });
 
-test("hole 1 has the data of its tee sign, in each round and as a bonus hole", () => {
+test("each hole has the data of its tee sign, in each round and as a bonus hole", () => {
   const course = buildCourse(54, SEED);
-  assert.deepEqual(course.holes.filter((h) => h.sign).map((h) => h.number), [1]);
+  assert.equal(course.holes.filter((h) => h.sign).length, 18);
   assert.ok(holeAt(course, 19).sign.path.length > 2);
   // No tree is on the water side of hole 1 (to the right of the fairway, before the basket).
   assert.equal(course.holes[0].sign.trees.filter(([right, along]) => right > 0 && along < 305).length, 0);
+});
+
+// The feet of a point to the right of the fairway: the straight line, or the `fairway` points.
+function offFairway(sign, right, along) {
+  const line = sign.fairway || [];
+  for (let i = 1; i < line.length; i++) {
+    const [r1, a1] = line[i - 1];
+    const [r2, a2] = line[i];
+    if (along >= a1 && along <= a2) return right - (r1 + (r2 - r1) * (along - a1) / (a2 - a1));
+  }
+  return right;
+}
+
+test("the trees of each tee sign obey D12 and keep the fairway clear", () => {
+  for (const [index, hole] of AQUATIC_PARK.holes.entries()) {
+    const sign = hole.sign;
+    const waterSide = sign.waterSide || 1;
+    for (const [right, along, size] of sign.trees) {
+      const off = offFairway(sign, right, along);
+      const where = `hole ${index + 1} tree [${right}, ${along}]`;
+      if (along > 0 && along < hole.feet) assert.ok(Math.abs(off) >= 12, `${where} is in the fairway`);
+      if (off * waterSide <= 0 || along > hole.feet) continue;
+      if (hole.guard && size >= 2.5) continue; // the large tree of hole 18
+      const half = along <= hole.feet / 2;
+      const allowed = hole.shoreTrees === "all" || (["half", "few"].includes(hole.shoreTrees) && half);
+      assert.ok(allowed, `${where} is on the water side`);
+    }
+  }
 });
