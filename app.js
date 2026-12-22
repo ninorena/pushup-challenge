@@ -179,7 +179,7 @@ const MOMENT_DAYS = 3;
 const momentLabel = (m) => (m.kind === "best" ? "new best" : `${m.kind === "streak5" ? 5 : 3} days in a row`);
 function momentText(m, you) {
   const who = you ? "You" : m.name;
-  return m.kind === "best" ? `${who} set a new best: ${m.reps}, up ${m.gain}` : `${who} logged ${momentLabel(m)}`;
+  return m.kind === "best" ? `${who} set a new max-reps best: ${m.reps}, up ${m.gain}` : `${who} logged ${momentLabel(m)}`;
 }
 const allCheers = () => (circleData ? circleData.cheers : []);
 const medalChip = (medal) => (medal ? el("span", { class: "medal", "data-medal": medal }, medal) : "");
@@ -202,7 +202,19 @@ function renderMoments() {
   const from = isoDaysAgo(MOMENT_DAYS - 1);
   const week = summary.weeks.at(-1);
   const names = week ? week.members.map((m) => m.name) : [];
-  const list = moments(summary.loggedDays, summary.maxes, from, today).reverse();
+  // Moments from before the circle started are not news to it. Two bests on one day show once,
+  // as the higher one, because a cheer is for a kind of moment on a day.
+  const seen = new Set();
+  const list = moments(summary.loggedDays, summary.maxes, from, today)
+    .filter((m) => m.date >= circle.start_date)
+    .sort((a, b) => (a.kind === "best" && b.kind === "best" ? b.reps - a.reps : 0))
+    .filter((m) => {
+      const key = `${m.name.toLowerCase()}|${m.kind}|${m.date}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   const group = everyoneDays(names, summary.loggedDays, from, today).reverse();
   $("moments").hidden = list.length === 0 && group.length === 0;
   const known = knownName();
@@ -223,7 +235,8 @@ function renderMoments() {
       button.disabled = done;
       button.addEventListener("click", async () => {
         lastLogged = null;
-        if (await run(() => api.cheer(circle.id, m.name, m.kind, m.date), button)) $("form-status").textContent = `You cheered ${m.name}.`;
+        // The line goes in this card, next to the cheer, not under the log form.
+        if (await run(() => api.cheer(circle.id, m.name, m.kind, m.date), button)) $("moments-body").prepend(el("p", { class: "muted" }, `You cheered ${m.name}.`));
       });
       li.append(button);
     }
@@ -250,7 +263,7 @@ function medalLine(m, week) {
   // Medals start in the week of the release: before it, the card names no medal.
   if (!week || week.from < config.medalsFrom) return "";
   const next = shownMedals().find((x) => x.sets > m.steps);
-  const toNext = next ? `${plural(next.sets - m.steps, "more set")} to ${next.name}.` : "";
+  const toNext = next ? `${plural(next.sets - m.steps, "more set")} to ${next.name} (${next.sets} sets in a week).` : "";
   if (m.medal) return el("p", {}, "This week: ", medalChip(m.medal), ` ${toNext}`);
   return toNext ? el("p", { class: "muted" }, toNext) : "";
 }
@@ -287,7 +300,7 @@ function renderMe() {
   const head = $("me-head");
   head.replaceChildren();
   let button = "Log reps";
-  $("reps-label").textContent = "Pushups today";
+  $("reps-label").textContent = "Pushups in this set";
 
   const days = summary.loggedDays[known] || [];
   const loggedToday = days.includes(today);
@@ -326,7 +339,7 @@ function renderMe() {
       size ? ` Your sets: about ${size} pushups.` : ""));
     const testedToday = (summary.maxes[known] || []).some((t) => t.date === today);
     if (now().getDay() === 0 && !testedToday && !(week && week.seasonWeek === SEASON_WEEKS)) {
-      body.push(el("p", {}, "It's Sunday, max-reps day. ", el("a", { href: "#test" }, "Do a max-reps test"), " if you want to. It goes on the leaderboard."));
+      body.push(el("p", {}, "It's Sunday, max-reps day. ", el("a", { href: "#test" }, "Do a max-reps test"), " if you want to. It goes in the Max reps this season table."));
     }
     const got = week ? allCheers().filter((c) => sameName(c.to, known) && c.date >= week.from) : [];
     const byMoment = new Map();
@@ -343,7 +356,7 @@ function renderMe() {
     // The first day back after days off gets a welcome, not a mark on the board.
     head.append(el("div", { class: "welcome" },
       el("h2", {}, `Welcome back, ${known}`),
-      el("p", {}, loggedToday ? "You showed up today." : testedThisSeason ? "Every set you log today counts." : "Start with your test.")));
+      el("p", {}, loggedToday ? "You showed up today." : testedThisSeason ? "Log a set when you are ready." : "Start with your test.")));
     head.append(...body);
   } else {
     head.append(el("h2", {}, title), ...body);
@@ -420,6 +433,11 @@ function renderGroup(week) {
       m.goal > 0 ? el("span", { class: "bar", "aria-hidden": "true" }, el("span", { style: `width: ${Math.round(full * 100)}%` })) : "",
     ));
   }
+  // Members with no sets this week are on the list too, so nobody wonders where they went.
+  const quiet = (circleData ? circleData.members : []).filter((n) => !week.members.some((m) => sameName(m.name, n)));
+  for (const n of quiet) {
+    list.append(el("li", {}, el("span", { class: "who" }, n, sameName(n, known) ? el("span", { class: "muted you" }, " (you)") : ""), el("span", { class: "climbed muted" }, "No sets yet")));
+  }
   box.append(list);
 }
 
@@ -447,7 +465,7 @@ function renderReveal(weeks, seasons) {
       return;
     }
     box.replaceChildren(
-      el("h2", {}, `Last week: ${plural(last.steps, "set")}`),
+      el("h2", {}, `Last week, together: ${plural(last.steps, "set")}`),
       last.from >= config.medalsFrom ? el("p", {}, medalsText(last) || "No medals last week.") : "",
       close,
     );
@@ -557,7 +575,7 @@ function renderRules() {
     `Most sets are not max sets. An everyday set is about ${Math.round(config.setShare * 100)}% of your test, so you stop with 2 or 3 reps left.`,
     "Pushups not feeling good? Log a set of something else, for example squats. It counts as one set. It adds no feet and no pushup reps.",
     "Weeks run Monday to Sunday. A season is 4 weeks. In week 4, do a new test to set your target for the next season. Without a test from week 4 or later, your first set of the new season is your test.",
-    "Sunday is max-reps day. A test goes on the leaderboard on the Max-reps test page. After a test, you choose once: keep your sets, or set new ones from that test.",
+    "Sunday is max-reps day. A test goes in the Max reps this season table on the Max-reps test page. After a test, you choose once: keep your sets, or set new ones from that test.",
     "The test in week 4, and your first test of a season, always set your target. Retest when you move to a harder kind of pushup.",
     `Medals: ${medals.map((m) => `${m.sets} sets in a week is ${m.name.toLowerCase()}`).join(", ")}.`,
     "Cheer a friend when they log 3 or 5 days in a row, or set a new best. Each moment shows on the main page for 3 days.",
@@ -574,7 +592,8 @@ function renderRules() {
 // The latest release note, until this person closes it.
 function renderWhatsNew() {
   const box = $("whats-new");
-  if (storageGet(SEEN_KEY) === whatsNew.date) {
+  // The note is for the friends from before the release: a circle that started on or after it is new.
+  if (storageGet(SEEN_KEY) === whatsNew.date || !circle || circle.start_date >= whatsNew.date) {
     box.hidden = true;
     return;
   }
@@ -679,6 +698,7 @@ const pushupEntries = () => (circleData ? circleData.entries.filter((e) => !e.ex
 
 function render() {
   renderMenu();
+  renderWhatsNew();
   if (!summary) return;
   const weeks = circleWeeks();
   const current = summary.weeks.at(-1);
@@ -876,6 +896,7 @@ function offerChoice(name, reps, before) {
   const change = el("button", { type: "button" }, `New sets from this test (about ${newSet})`);
   keepSets.addEventListener("click", () => {
     box.hidden = true;
+    $("test-form").hidden = false;
     $("test-last").hidden = false;
     $("form-status").textContent = `Your sets stay at about ${oldSet}.`;
     location.hash = "";
@@ -887,12 +908,13 @@ function offerChoice(name, reps, before) {
       return;
     }
     box.hidden = true;
+    $("test-form").hidden = false;
     $("test-last").hidden = false;
     $("form-status").textContent = `Your new sets: about ${newSet}, starting today.`;
     location.hash = "";
   });
   box.replaceChildren(
-    el("p", { class: before && reps > before.reps ? "good" : "" }, testSaved(reps, before, "It's on the leaderboard.")),
+    el("p", { class: before && reps > before.reps ? "good" : "" }, testSaved(reps, before, "It is in the Max reps this season table.")),
     el("p", {}, "Choose once. You can't change it later. If you leave this page, your sets stay as they are."),
     el("div", { class: "choice" }, change, keepSets),
   );
@@ -960,6 +982,7 @@ async function showJoin() {
   }
   $("page-join").hidden = false;
   $("page-welcome").hidden = true;
+  $("week-label").hidden = true;
   return true;
 }
 $("join-form").addEventListener("submit", async (event) => {

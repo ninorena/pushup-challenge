@@ -10,7 +10,7 @@ Thank you for sticking with the challenge through the first versions. This one i
 
 **Do this one time**
 
-- Open the personal link that Nick texted you. It brings you back with all your history.
+- Keep the personal link that Nick texted you. It brings you back with all your history, on any phone or computer.
 - Keep that link private. Anyone who has it can log sets as you.
 - If you have the icon on your home screen, delete it. Then open your link and add the icon again from that page.
 
