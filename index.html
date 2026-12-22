@@ -10,23 +10,52 @@
   <meta name="apple-mobile-web-app-title" content="Pushups">
   <meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#151514" media="(prefers-color-scheme: dark)">
-  <link rel="stylesheet" href="style.css?v=2026-12-21">
+  <link rel="stylesheet" href="style.css?v=2026-12-28">
 </head>
 <body>
   <main>
     <header>
-      <h1>Pushup Challenge</h1>
+      <h1 id="app-name">Pushup Challenge</h1>
+      <button type="button" id="circle-button" class="link circle-button" aria-expanded="false" aria-controls="circle-menu" hidden></button>
       <p id="week-label" class="muted">Loading…</p>
+      <div id="circle-menu" class="card menu" hidden>
+        <ul id="circle-list" class="menu-list" aria-label="Your circles"></ul>
+        <ul class="menu-list">
+          <li><a href="#invite">Invite people to this circle</a></li>
+          <li><a href="#new">Start a new circle</a></li>
+          <li><a href="#device">Open on a new phone or computer</a></li>
+        </ul>
+      </div>
     </header>
 
     <div id="demo-banner" class="banner" hidden>
-      <p>Demo mode: entries stay in this browser only. Set <code>scriptUrl</code> in <code>config.js</code> to share them.</p>
+      <p>Demo mode: entries stay in this browser only. Add <code>?db=staging</code> to the address to use the staging database.</p>
       <p>The demo starts season 1 this week. To test past weeks, add <code>?start=2026-10-05</code> to the address.</p>
       <button type="button" id="clear-demo" class="secondary">Clear demo entries</button>
     </div>
     <p id="error" class="banner error" hidden></p>
 
-    <div id="home">
+    <section id="page-welcome" class="card" hidden>
+      <h2>A pushup challenge for small groups</h2>
+      <p>Everyone does pushups at their own level. Each week, your circle plays a game together. Every set you log moves the game.</p>
+      <p id="welcome-join">To join a circle, open the invite link that someone in it sent you.</p>
+      <p id="welcome-moved" class="banner" hidden>The challenge has a new home. Open the personal link that you got in a text, and you'll be back with your history.</p>
+      <p><a href="#new">Start your own circle</a></p>
+    </section>
+
+    <section id="page-join" class="card" hidden>
+      <h2>You're invited to a circle</h2>
+      <p id="join-intro">Type your name to join. Your circle sees your name and the sets you log.</p>
+      <form id="join-form">
+        <label>Your name
+          <input id="join-name" autocomplete="given-name" spellcheck="false" maxlength="40" required aria-describedby="join-status">
+        </label>
+        <button type="submit" id="join-submit">Join</button>
+        <p id="join-status" class="muted" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <div id="home" hidden>
       <section id="whats-new" class="card whats-new" aria-live="polite" hidden></section>
 
       <section id="reveal" class="card reveal" hidden></section>
@@ -34,14 +63,16 @@
       <section id="me" class="card">
         <div id="me-head" aria-live="polite"></div>
         <form id="log-form">
-          <div id="who" class="row" hidden>
-            <label>Name
-              <select id="name-select"></select>
+          <fieldset id="swap-choices" class="swap" hidden>
+            <legend>Do something else in place of a pushup set</legend>
+            <label class="check"><input type="radio" name="swap" value="Squats"> Squats</label>
+            <label class="check"><input type="radio" name="swap" value="Glute bridges"> Glute bridges</label>
+            <label class="check"><input type="radio" name="swap" value="other"> Something else</label>
+            <label id="swap-other-label" hidden>What did you do?
+              <input id="swap-other" maxlength="40" autocomplete="off">
             </label>
-            <label>Your name
-              <input id="new-name" name="name" autocomplete="off" spellcheck="false" maxlength="40" aria-describedby="form-status">
-            </label>
-          </div>
+            <p class="muted small">A swap counts as one set. It adds no feet.</p>
+          </fieldset>
           <div class="row log-row">
             <label><span id="reps-label">Pushups today</span>
               <input id="reps" name="reps" type="number" inputmode="numeric" step="1" min="1" max="2000" required aria-describedby="form-status">
@@ -50,7 +81,8 @@
           </div>
           <p id="form-status" class="muted" aria-live="polite"></p>
         </form>
-        <button type="button" id="switch-name" class="link" hidden>Not you? Change the name</button>
+        <button type="button" id="swap-link" class="link">Pushups not feeling good today? Do something else.</button>
+        <button type="button" id="swap-cancel" class="link" hidden>Back to pushups</button>
       </section>
 
       <section id="moments" class="card" hidden>
@@ -60,6 +92,8 @@
 
       <section class="card">
         <h2>This week</h2>
+        <div id="game" class="game"></div>
+        <p id="game-text" aria-live="polite"></p>
         <div id="group-body"></div>
       </section>
 
@@ -123,22 +157,49 @@
       </form>
     </section>
 
-    <section id="page-bridges" class="card page" hidden>
+    <section id="page-invite" class="card page" hidden>
       <a href="#" class="back">Back</a>
-      <h2 tabindex="-1">Glute bridges</h2>
-      <p>Nick's shoulder isn't feeling great. While he rests it from pushups for a few days, he started climbing a new mountain: glute bridges. Want in on this one? Want to log a different exercise? Text Nick and he'll get you set up.</p>
-      <div id="bridges-body"></div>
-      <p id="bridges-who" class="muted"></p>
-      <form id="bridges-form">
-        <label>Glute bridges in this set
-          <input id="bridges-reps" type="number" inputmode="numeric" step="1" min="1" max="2000" required aria-describedby="bridges-status">
+      <h2 tabindex="-1">Invite people</h2>
+      <p>Send this message in a text. Anyone with the link can join <span id="invite-circle"></span>.</p>
+      <label for="invite-text" class="muted">Message</label>
+      <textarea id="invite-text" rows="4" readonly></textarea>
+      <button type="button" id="invite-copy">Copy the message</button>
+      <p id="invite-status" class="muted" aria-live="polite"></p>
+    </section>
+
+    <section id="page-new" class="card page" hidden>
+      <a href="#" class="back">Back</a>
+      <h2 tabindex="-1">Start a new circle</h2>
+      <p>You get an invite link to send to the people you want in it. Your sets count in every circle you are in.</p>
+      <form id="new-form">
+        <label>Name of the circle
+          <input id="new-circle-name" maxlength="40" required placeholder="Family" aria-describedby="new-status">
         </label>
-        <button type="submit" id="bridges-submit">Log a set</button>
+        <label>Your name
+          <input id="new-my-name" maxlength="40" required autocomplete="given-name" aria-describedby="new-status">
+        </label>
+        <fieldset>
+          <legend>Game</legend>
+          <label class="check"><input type="radio" name="game" value="disc-golf" checked> Disc golf: each set is a throw</label>
+          <label class="check"><input type="radio" name="game" value="mountain"> Mountain: each set is a step to the summit</label>
+        </fieldset>
+        <button type="submit" id="new-submit">Start the circle</button>
+        <p id="new-status" class="muted" aria-live="polite"></p>
       </form>
-      <p id="bridges-status" class="muted" aria-live="polite"></p>
+    </section>
+
+    <section id="page-device" class="card page" hidden>
+      <a href="#" class="back">Back</a>
+      <h2 tabindex="-1">Open on a new phone or computer</h2>
+      <p>Open this link on the other device, and you are there as you, in all your circles.</p>
+      <p><strong>Keep it private: anyone with this link can log sets as you.</strong></p>
+      <label for="device-link" class="muted">Your personal link</label>
+      <textarea id="device-link" rows="3" readonly></textarea>
+      <button type="button" id="device-copy" class="secondary">Copy the link</button>
+      <p id="device-status" class="muted" aria-live="polite"></p>
     </section>
 
   </main>
-  <script type="module" src="app.js?v=2026-12-21"></script>
+  <script type="module" src="app.js?v=2026-12-28"></script>
 </body>
 </html>

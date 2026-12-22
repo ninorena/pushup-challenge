@@ -1,1 +1,7 @@
 tools/.cache/
+
+# Supabase connection string for push-staging (never commit)
+.env
+node_modules/
+node_modules/
+tools/.private/
