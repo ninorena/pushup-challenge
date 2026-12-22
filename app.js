@@ -1,6 +1,6 @@
 import { config } from "./config.js?v=2026-12-28";
 import { staging } from "./config.staging.js?v=2026-12-28";
-import { summarize, weekRange, daysBetween, tallestWithin, describe, TEST_EXERCISE, SEASON_WEEKS, exerciseForSet, hasTestFor, testBoard, testExercise, moments, everyoneDays, listed, BEST_EXERCISE, TARGET_EXERCISE, PUSHUP_EXERCISES, SWAP, isSwap, gameState, cheersIn } from "./challenge.js?v=2026-12-28";
+import { summarize, weekRange, daysBetween, tallestWithin, describe, TEST_EXERCISE, SEASON_WEEKS, exerciseForSet, hasTestFor, testBoard, testExercise, moments, everyoneDays, listed, BEST_EXERCISE, TARGET_EXERCISE, PUSHUP_EXERCISES, SWAP, isSwap, gameState, cheersIn, setsPerWeek } from "./challenge.js?v=2026-12-28";
 import { weekly, season } from "./heights.js?v=2026-12-28";
 import { whatsNew, release } from "./whats-new.js?v=2026-12-28";
 import { client, memoryBackend, supabaseBackend, newClientId } from "./data.js?v=2026-12-28";
@@ -67,6 +67,8 @@ function storageSet(key, value) {
 function siteUrl(search) {
   const p = new URLSearchParams(search);
   if (onStaging) p.set("db", "staging");
+  // Demo mode keeps its test dates, so a tester stays on the same day after a join.
+  if (demo) for (const k of ["start", "today"]) if (params.get(k)) p.set(k, params.get(k));
   const q = p.toString();
   return `${location.origin}${location.pathname}${q ? `?${q}` : ""}`;
 }
@@ -205,7 +207,10 @@ function renderMoments() {
   $("moments").hidden = list.length === 0 && group.length === 0;
   const known = knownName();
   const cheers = allCheers();
-  for (const d of group) box.append(el("p", { class: "good" }, d === today ? "Everyone on the board logged today." : `Everyone on the board logged on ${dayDate(d)}.`));
+  // "On the climb" is a mountain heading. A disc golf circle gets its own.
+  $("moments").querySelector("h2").textContent = circle.game === "disc-golf" ? "On the course" : "On the climb";
+  const who = listed(names.map((n) => (known && sameName(n, known) ? "you" : n)));
+  for (const d of group) box.append(el("p", { class: "good" }, d === today ? `Everyone with sets this week logged today: ${who}.` : `Everyone with sets this week logged on ${dayDate(d)}: ${who}.`));
   if (list.length === 0) return;
   const ul = el("ul", { class: "board moments" });
   for (const m of list) {
@@ -222,7 +227,7 @@ function renderMoments() {
       });
       li.append(button);
     }
-    if (by.length) li.append(el("span", { class: "muted by" }, `Cheered by ${listed(by)}`));
+    if (by.length) li.append(el("span", { class: "muted by" }, `Cheered by ${listed(by.map((b) => (sameName(b, known) ? "you" : b)))}`));
     ul.append(li);
   }
   box.append(ul);
@@ -241,7 +246,9 @@ const mountainLink = (item) => el("a", { href: item.source, target: "_blank", re
 const comparedTo = (feet, item) => [`${feet === item.feet ? "as high as" : "higher than"} `, mountainLink(item), ` (${item.feet.toLocaleString()} ft)`];
 
 // The medal line on the card: the medal of the week and the sets to the next one.
-function medalLine(m) {
+function medalLine(m, week) {
+  // Medals start in the week of the release: before it, the card names no medal.
+  if (!week || week.from < config.medalsFrom) return "";
   const next = shownMedals().find((x) => x.sets > m.steps);
   const toNext = next ? `${plural(next.sets - m.steps, "more set")} to ${next.name}.` : "";
   if (m.medal) return el("p", {}, "This week: ", medalChip(m.medal), ` ${toNext}`);
@@ -259,6 +266,11 @@ function setSwapMode(on) {
   $("swap-choices").hidden = !on;
   $("swap-link").hidden = on;
   $("swap-cancel").hidden = !on;
+  // The line about the last save belongs to that save, not to the form that opens now.
+  if (on) {
+    lastLogged = null;
+    $("form-status").textContent = "";
+  }
   if (!on) {
     for (const r of document.querySelectorAll('input[name="swap"]')) r.checked = false;
     $("swap-other").value = "";
@@ -295,8 +307,9 @@ function renderMe() {
         el("p", { class: "muted" }, `Your last test: ${summary.lastMaxes[known].reps} on ${prettyDate(summary.lastMaxes[known].date)}.`),
       );
     } else {
+      // A person who logged before (a friend from before seasons) has had sets, so this is their next one.
       body.push(
-        el("p", {}, "Your first set is your max-reps test: one set of as many good pushups as you can. It sets your weekly target."),
+        el("p", {}, `Your ${days.length ? "next" : "first"} set is your max-reps test: one set of as many good pushups as you can. It sets your weekly target.`),
         el("p", { class: "muted" }, "Use the kind of pushup you will train in: wall, box, knee or full."),
       );
     }
@@ -306,8 +319,10 @@ function renderMe() {
     title = loggedToday ? `You showed up today, ${known}` : `Hi, ${known}`;
     const reps = m ? m.reps : 0;
     const size = summary.setSizes[known];
+    // A person who tested before they joined this circle is not on its board until their first set here.
+    const goal = m ? m.goal : week ? setsPerWeek(week.from, config) : 0;
     body.push(el("p", { class: "muted" },
-      m && m.target !== null ? `${reps.toLocaleString()} of ${m.target.toLocaleString()} reps this week, ${m.steps} of ${m.goal} sets.` : `${reps.toLocaleString()} reps this week.`,
+      m && m.target !== null ? `${reps.toLocaleString()} of ${m.target.toLocaleString()} reps this week, ${m.steps} of ${m.goal} sets.` : !m && goal ? `0 of ${goal} sets this week.` : `${reps.toLocaleString()} reps this week.`,
       size ? ` Your sets: about ${size} pushups.` : ""));
     const testedToday = (summary.maxes[known] || []).some((t) => t.date === today);
     if (now().getDay() === 0 && !testedToday && !(week && week.seasonWeek === SEASON_WEEKS)) {
@@ -322,13 +337,13 @@ function renderMe() {
     }
     if (loggedToday) button = "Log another set";
   }
-  if (m) body.push(medalLine(m));
+  if (testedThisSeason) body.push(medalLine(m || { steps: 0, medal: null }, week));
 
   if (back) {
     // The first day back after days off gets a welcome, not a mark on the board.
     head.append(el("div", { class: "welcome" },
       el("h2", {}, `Welcome back, ${known}`),
-      el("p", {}, loggedToday ? "You showed up today." : testedThisSeason ? "Any pushups today count." : "Start with your test.")));
+      el("p", {}, loggedToday ? "You showed up today." : testedThisSeason ? "Every set you log today counts." : "Start with your test.")));
     head.append(...body);
   } else {
     head.append(el("h2", {}, title), ...body);
@@ -389,7 +404,8 @@ function renderGroup(week) {
     return;
   }
   if (gameShowsPlayers()) return;
-  box.append(el("p", { class: "muted" }, `${feetText(week.feet)} climbed this week. One set is one step. One rep is one foot.`));
+  // Feet are for the mountain game. A disc golf circle with no game on the page gets the list only.
+  if (circle.game !== "disc-golf") box.append(el("p", { class: "muted" }, `${feetText(week.feet)} climbed this week. One set is one step. One rep is one foot.`));
   const known = knownName();
   const rows = [...week.members].sort((a, b) => sameName(b.name, known) - sameName(a.name, known));
   const list = el("ul", { class: "board" });
@@ -494,8 +510,9 @@ function renderHistory(weeks, seasons) {
   const rows = [];
   let lastSeason;
   for (const w of past) {
-    if (w.season !== null && w.season !== lastSeason) {
-      rows.push(el("tr", { class: "group" }, el("th", { colspan: "3", scope: "colgroup" }, `Season ${w.season}`)));
+    // The weeks before season 1 get a heading too, so they do not read as part of the season above them.
+    if (w.season !== lastSeason) {
+      rows.push(el("tr", { class: "group" }, el("th", { colspan: "3", scope: "colgroup" }, w.season === null ? "Before seasons" : `Season ${w.season}`)));
     }
     lastSeason = w.season;
     const peak = tallestWithin(w.feet, weekly);
@@ -518,6 +535,8 @@ function renderHistory(weeks, seasons) {
     ));
   }
   box.append(discGolf ? table([["Week"], ["Sets", "num"], ["Medals"]], rows) : table([["Week"], ["Feet", "num"], ["Higher than"]], rows));
+  // A "–" before medals existed is not a week with no medal.
+  if (discGolf && past.at(-1).from < config.medalsFrom) box.append(el("p", { class: "muted" }, `Medals start in the week of ${prettyDate(config.medalsFrom)}.`));
 }
 
 // The "How it works" page: what the challenge is, the first three steps, then the rules.
@@ -612,6 +631,8 @@ function renderTestBoard(known) {
 // The circle menu: the circles to switch to. The other flows are links to pages.
 function renderMenu() {
   $("circle-button").hidden = !circle;
+  // With no circle there is no week to show, so "Loading…" goes.
+  $("week-label").hidden = !circle;
   if (!circle) return;
   $("circle-button").textContent = circle.name;
   const list = $("circle-list");
@@ -648,6 +669,8 @@ function showPage() {
   $("page-welcome").hidden = Boolean(page) || Boolean(circle) || joining;
   for (const p of PAGES) $(`page-${p}`).hidden = p !== page;
   if (page === "new") $("new-my-name").value ||= knownName() || (circles[0] && circles[0].my_name) || "";
+  // A "Copied" line is for the tap that made it, not for the next visit to the page.
+  for (const id of ["invite-status", "device-status"]) $(id).textContent = "";
   if (page) $(`page-${page}`).querySelector("h2").focus();
 }
 
@@ -782,7 +805,10 @@ $("log-form").addEventListener("submit", async (event) => {
   const reps = Number($("reps").value);
   $("reps").removeAttribute("aria-invalid");
   const swap = swapChoice();
-  if (swap === "") return fail("Pick what you did instead, or tap Back to pushups.", "swap-other");
+  if (swap === "") {
+    const other = document.querySelector('input[name="swap"][value="other"]').checked;
+    return fail(other ? "Type what you did in the box, or tap Back to pushups." : "Pick what you did instead, or tap Back to pushups.", other ? "swap-other" : "swap-choices");
+  }
   if (!Number.isInteger(reps) || reps < 1) return fail("Enter a whole number, 1 or more.", "reps");
   if (swap !== null) {
     // A swap counts as one set and is never a test (D11).
@@ -790,7 +816,7 @@ $("log-form").addEventListener("submit", async (event) => {
     if (!(await save(entry, $("submit")))) return;
     $("reps").value = "";
     setSwapMode(false);
-    showLogged(entry, `Logged a set of ${swap.toLowerCase()}: 1 set.`);
+    showLogged(entry, `Logged ${reps} ${swap.toLowerCase()}. It counts as 1 set.`);
     return;
   }
   // A person with no test logs their first set as their test.
@@ -835,7 +861,7 @@ $("test-form").addEventListener("submit", async (event) => {
   $("test-reps").value = "";
   lastLogged = null;
   if (exercise === TEST_EXERCISE) {
-    $("form-status").textContent = testSaved(reps, before, "Your target changes from today.");
+    $("form-status").textContent = testSaved(reps, before, before ? "Your target changes from today." : "Your target starts today.");
     location.hash = "";
     return;
   }
@@ -906,6 +932,12 @@ $("take-off").addEventListener("change", () => {
   $("day-submit").textContent = $("take-off").checked ? "Take off reps" : "Log reps";
 });
 
+// A person who joins or starts a circle in this release is new: the release note is for the friends from before.
+function skipWhatsNew() {
+  storageSet(SEEN_KEY, whatsNew.date);
+  $("whats-new").hidden = true;
+}
+
 // The join page: an invite link is the site address plus ?c=<invite_code>.
 const inviteCode = params.get("c");
 async function showJoin() {
@@ -954,6 +986,7 @@ $("join-form").addEventListener("submit", async (event) => {
       reply = await api.join(inviteCode, name);
     }
     storageSet(CIRCLE_KEY, reply.circle_id);
+    skipWhatsNew();
     $("page-join").hidden = true;
     status.textContent = "";
     await refresh();
@@ -981,6 +1014,7 @@ $("new-form").addEventListener("submit", async (event) => {
   try {
     const reply = await api.createCircle(name, picked, myName);
     storageSet(CIRCLE_KEY, reply.circle.id);
+    skipWhatsNew();
     $("new-circle-name").value = "";
     status.textContent = "";
     $("page-join").hidden = true;
@@ -1044,11 +1078,17 @@ if (todayOverride) $("demo-banner").append(el("p", {}, `Showing the page as of $
 
 // A visitor who used the page before 1.0 has an old name and no token.
 $("welcome-moved").hidden = Boolean(api.token()) || !storageGet(OLD_NAME_KEY);
+// That visitor needs their personal link, not an invite, so the invite line goes.
+$("welcome-join").hidden = !$("welcome-moved").hidden;
+
+// A token from storage goes into the address too (D19), so a Home Screen icon added now opens with it.
+if (!demo && api.token() && !params.get("p") && !params.get("c")) keep.set(api.token());
 
 document.title = config.appName;
 $("app-name").textContent = config.appName;
 window.addEventListener("hashchange", showPage);
-$("date").value = localDate();
+// The page is for an earlier day, so it starts at yesterday.
+$("date").value = isoDaysAgo(1);
 $("date").max = localDate();
 renderRules();
 renderWhatsNew();

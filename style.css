@@ -104,7 +104,7 @@ nav a { padding: 12px 0; }
 .welcome { margin: -4px -4px 12px; padding: 16px; text-align: center; color: var(--on-accent); background: var(--accent); border-radius: 10px; }
 .welcome p { margin: 4px 0 0 !important; }
 .log-row { align-items: end; }
-.log-row button { height: 44px; padding: 0 12px; margin-bottom: 12px; }
+.log-row button { height: 44px; padding: 0 12px; margin-bottom: 12px; white-space: nowrap; }
 .small { font-size: 0.875rem; }
 
 
