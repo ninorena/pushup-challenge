@@ -706,8 +706,9 @@ function render() {
   const weeks = circleWeeks();
   const current = summary.weeks.at(-1);
   if (current) {
-    const which = current.season === null ? `Week ${current.week}` : `Season ${current.season}, week ${current.seasonWeek} of ${SEASON_WEEKS}`;
-    $("week-label").textContent = `${which} · ${dayDate(current.from)} to ${dayDate(current.to)}`;
+    // A season is the person's training cycle, not the circle's, so the header shows only the week (Nick, 2026-12-22).
+    // The person's card says when it is retest week.
+    $("week-label").textContent = `This week: ${shortRange(current.from, current.to)}`;
   } else {
     const w1 = weekRange(1, config.startDate);
     $("week-label").textContent = `Starts ${dayDate(w1.from)}`;
