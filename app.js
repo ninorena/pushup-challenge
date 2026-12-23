@@ -379,19 +379,22 @@ function renderMe() {
 let gameRenders = 0;
 async function renderGame(week) {
   const render = ++gameRenders;
-  const state = gameState(week, pushupEntries(), knownName(), circle, config);
+  // The circle of this render. A switch changes `circle` before the new circle loads.
+  const forCircle = circle;
+  const state = gameState(week, pushupEntries(), knownName(), forCircle, config);
   let mod;
   try {
-    mod = await import(`./games/${circle.game}/index.js?v=${release}`);
+    mod = await import(`./games/${forCircle.game}/index.js?v=${release}`);
   } catch {
     mod = null;
   }
   // A newer render started while the game file loaded, for example after a switch to a
-  // circle with the other game. It draws the page; this one would draw the old circle.
-  if (render !== gameRenders) return;
+  // circle with the other game, or the circle changed and its data is still loading.
+  // The newer render draws the page; this one would draw the old circle.
+  if (render !== gameRenders || !circle || circle.id !== forCircle.id) return;
   // The describe text always shows. It is also the text for screen readers.
   $("game-text").textContent = mod ? mod.describe(state) : "";
-  const key = `${circle.id}|${week ? week.week : 0}`;
+  const key = `${forCircle.id}|${week ? week.week : 0}`;
   if (game && game.key === key && game.controls) {
     game.controls.update(state);
     return;
@@ -401,7 +404,7 @@ async function renderGame(week) {
   box.replaceChildren();
   // The box has its height before the game measures it.
   box.classList.add("has-game");
-  box.dataset.game = circle.game;
+  box.dataset.game = forCircle.game;
   let controls = null;
   try {
     controls = mod ? mod.mount(box, state) : null;
@@ -415,7 +418,7 @@ async function renderGame(week) {
   }
   game = { key, controls };
   // With no game on the page, the board takes the place of the scorecard.
-  if (!controls && circle.game === "disc-golf") renderGroup(week);
+  if (!controls && forCircle.game === "disc-golf") renderGroup(week);
 }
 
 // The card for the group: the game, then one row for each person with their sets and medal.
