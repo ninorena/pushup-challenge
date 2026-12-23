@@ -17,9 +17,10 @@ const CSS = `
 .dg-gold{left:50%;top:38%;transform:translate(-50%,-50%);padding:10px 18px;border-radius:12px;font-size:22px;white-space:nowrap;color:#1d1d1b;background:#f2c14e;box-shadow:0 0 0 6px rgba(242,193,78,.35),0 6px 24px rgba(0,0,0,.25);animation:dg-pop .5s ease-out}
 @keyframes dg-pop{from{transform:translate(-50%,-50%) scale(.4);opacity:0}}
 .dg-card{flex:0 1 auto;max-height:45%;overflow:auto;padding:8px 2px 0}
+.dg-auto .dg-card{max-height:none;overflow:visible}
 .dg-holes{margin:0;font-weight:700}
 .dg-score{margin:0}
-.dg-players{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:3px 14px;margin:4px 0 0;padding:0;list-style:none}
+.dg-players{display:grid;grid-template-columns:1fr;gap:3px 14px;margin:4px 0 0;padding:0;list-style:none}
 .dg-players li{display:flex;align-items:center;gap:6px;min-width:0}
 .dg-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dg-you .dg-name{font-weight:700}

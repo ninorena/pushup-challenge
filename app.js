@@ -831,7 +831,7 @@ $("log-form").addEventListener("submit", async (event) => {
   const swap = swapChoice();
   if (swap === "") {
     const other = document.querySelector('input[name="swap"][value="other"]').checked;
-    return fail(other ? "Type what you did in the box, or tap Back to pushups." : "Pick what you did instead, or tap Back to pushups.", other ? "swap-other" : "swap-choices");
+    return fail(other ? "Type the exercise in the box, or tap Back to pushups." : "Pick what you did instead, or tap Back to pushups.", other ? "swap-other" : "swap-choices");
   }
   if (!Number.isInteger(reps) || reps < 1) return fail("Enter a whole number, 1 or more.", "reps");
   if (swap !== null) {
