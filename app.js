@@ -576,7 +576,7 @@ function renderRules() {
     "You can be in more than one circle. Each set you log counts in every circle you are in.",
     "Only the weekly total counts. If you miss a set, do an extra one on another day.",
     `Most sets are not max sets. An everyday set is about ${Math.round(config.setShare * 100)}% of your test, so you stop with 2 or 3 reps left.`,
-    "Pushups not feeling good? Log a set of something else, for example squats. It counts as one set. It adds no feet and no pushup reps.",
+    "Pushups not feeling good? Log a set of something else, for example squats. It counts as one set and adds no pushup reps.",
     "Weeks run Monday to Sunday. A season is 4 weeks. In week 4, do a new test to set your target for the next season. Without a test from week 4 or later, your first set of the new season is your test.",
     "Sunday is max-reps day. A test goes in the Max reps this season table on the Max-reps test page. After a test, you choose once: keep your sets, or set new ones from that test.",
     "The test in week 4, and your first test of a season, always set your target. Retest when you move to a harder kind of pushup.",
@@ -584,7 +584,8 @@ function renderRules() {
     "Cheer a friend when they log 3 or 5 days in a row, or set a new best. Each moment shows on the main page for 3 days.",
     "The board shows the sets each person added. It does not show reps.",
     "Each time you log a set, it is one set in the game, whatever the number of reps. A target of 3 sets a day for 5 days is 15 sets. The goal of the circle is every target added up, so extra sets cover a friend.",
-    "One rep is one foot. On Monday, the page shows how high the circle climbed and a mountain of that height. After 4 weeks, it shows a bigger mountain for the season.",
+    "In a disc golf circle, each set is one throw, and the circle plays the course together.",
+    "In a mountain circle, one rep is one foot. On Monday, the page shows how high the circle climbed and a mountain of that height. After 4 weeks, it shows a bigger mountain for the season.",
     "Skip two weeks in a row and you leave the board until you log again. No penalty.",
     "Logged the wrong number? Tap Undo right after you log. For an older mistake, open \"Another day\".",
   ];
@@ -713,6 +714,10 @@ function render() {
     const w1 = weekRange(1, config.startDate);
     $("week-label").textContent = `Starts ${dayDate(w1.from)}`;
   }
+  // Feet are for the mountain game. A disc golf circle gets its own words (D23).
+  $("swap-note").textContent = circle && circle.game === "disc-golf"
+    ? "A swap counts as one set, so it is one throw."
+    : "A swap counts as one set, so it is one step. It adds no feet.";
   renderMe();
   renderMoments();
   renderGroup(current);
