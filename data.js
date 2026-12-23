@@ -1,7 +1,7 @@
 // The one interface to the data. Pure ES module: it runs in the browser and in Node.
 //
 // A backend has one method, rpc(fn, args), with the names and arguments of the
-// database functions in supabase/migrations/ (0001_init.sql, 0002_circle_preview.sql). There are two backends:
+// database functions in supabase/migrations/ (0001 to 0003). There are two backends:
 //   - supabaseBackend: the real database, through the Supabase REST API.
 //   - memoryBackend: the same rules in JavaScript, for tests and for demo mode.
 // client() puts the person's token and the entry ids on top of a backend.
@@ -58,7 +58,9 @@ export function mondayOf(today) {
 // The same functions as the SQL, on a plain object:
 // { people: [], circles: [], memberships: [], entries: [], cheers: [] }.
 // `onChange(state)` runs after each write. `today()` gives YYYY-MM-DD.
-export function memoryBackend(state = {}, { onChange = () => {}, today = () => new Date().toISOString().slice(0, 10) } = {}) {
+// As in the SQL, only a person with can_create can create a circle. With
+// `anyoneCreates`, anyone can, and a call with no token makes a person (demo mode).
+export function memoryBackend(state = {}, { onChange = () => {}, today = () => new Date().toISOString().slice(0, 10), anyoneCreates = false } = {}) {
   for (const k of ["people", "circles", "memberships", "entries", "cheers"]) state[k] ||= [];
   const person = (token) => state.people.find((p) => p.token === token)?.id ?? fail("unknown_person");
   const newPerson = () => {
@@ -80,7 +82,9 @@ export function memoryBackend(state = {}, { onChange = () => {}, today = () => n
       if (!GAMES.includes(p_game)) fail("bad_game");
       const name = cleanName(p_name);
       const myName = cleanName(p_my_name);
+      if (!anyoneCreates && !p_token) fail("not_allowed");
       const p = p_token ? state.people.find((x) => x.id === person(p_token)) : newPerson();
+      if (!anyoneCreates && !p.can_create) fail("not_allowed");
       const c = { id: randomHex(8), name, game: p_game, invite_code: randomHex(10), start_date: mondayOf(today()), created_by: p.id };
       state.circles.push(c);
       state.memberships.push({ circle_id: c.id, person_id: p.id, name: myName, joined_at: Date.now() });
@@ -102,6 +106,9 @@ export function memoryBackend(state = {}, { onChange = () => {}, today = () => n
       if (state.memberships.some((m) => m.circle_id === c.id && lower(m.name) === lower(name))) fail("name_taken");
       state.memberships.push({ circle_id: c.id, person_id: p.id, name, joined_at: Date.now() });
       return { token: p.token, circle_id: c.id, name, circles: circlesOf(p.id) };
+    },
+    can_create_circle({ p_token }) {
+      return anyoneCreates || Boolean(state.people.find((p) => p.token === p_token)?.can_create);
     },
     circle_preview({ p_invite_code }) {
       const c = state.circles.find((x) => x.invite_code === p_invite_code) ?? fail("unknown_circle");
@@ -187,6 +194,10 @@ export function client(backend, keep) {
     },
     async createCircle(name, game, myName) {
       return remember(await call("create_circle", { p_token: keep.get() || null, p_name: name, p_game: game, p_my_name: myName }));
+    },
+    // Whether this person can create a circle. With no token, false.
+    async canCreate() {
+      return keep.get() ? call("can_create_circle", { p_token: keep.get() }) : false;
     },
     // The name and the game of a circle, for the join page (D26). Needs no token.
     async preview(inviteCode) {

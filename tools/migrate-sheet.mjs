@@ -8,6 +8,7 @@
 // It makes the circle "Disc golf friends" (game disc-golf, start 2026-10-19), one
 // person and one membership for each name, every entry, and every cheer.
 // It stops if the circle is already there, so it cannot run twice.
+// Nick made the circle, so he is the one person who can start circles (0003).
 //
 // Each person's personal link goes to tools/.private/links-<db>.txt, which git ignores.
 // The links are secrets: the script never prints them. Send each friend their own link.
@@ -94,6 +95,7 @@ try {
     );
     cheers += r.rowCount;
   }
+  if (nick) await db.query("update public.people set can_create = true where id = $1", [nick.id]);
   await db.query("commit");
 
   const dir = new URL("./.private/", import.meta.url);
@@ -106,6 +108,7 @@ try {
   console.log(`People: ${people.size} (${[...people.values()].map((p) => p.name).join(", ")}).`);
   console.log(`Entries: ${added}. Cheers: ${cheers}. Cheer rows in the Sheet: ${sheet.filter(isCheer).length}.`);
   console.log(`Skipped: ${skipped.length}${skipped.length ? ` ${JSON.stringify(skipped)}` : ""}.`);
+  console.log(`Can start circles: ${nick ? nick.name : "nobody (no Nick in the Sheet)"}.`);
   console.log(`Personal links: tools/.private/links-${which}.txt (not printed).`);
 } catch (err) {
   await db.query("rollback");

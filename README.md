@@ -10,7 +10,7 @@ The site is plain HTML and JavaScript on GitHub Pages, with no build step. A Sup
 - Each circle has one invite link: the site address plus `?c=<invite_code>`. A new person opens the link and types a name. A person who is in a circle already joins with one tap. There are no passwords.
 - A name is unique in a circle, in any letter case. Two circles can each have a Mike.
 - A person is known by a secret token. The page keeps it in `localStorage` and in its address as `?p=<token>`. On an iPhone, Safari and the Home Screen icon keep separate storage, so the icon must open an address with the token. For the same reason, `manifest.webmanifest` has no `start_url`.
-- The circle menu (tap the circle name at the top) has: switch circle, invite people, start a new circle, and "Open on a new phone or computer", which shows the personal link.
+- The circle menu (tap the circle name at the top) has: switch circle, invite people, start a new circle (only for a person who can start circles: for now, Nick), and "Open on a new phone or computer", which shows the personal link.
 - A circle starts on the Monday of the week that it is made. It shows the entries of its members from that day. Each member's tests from before that day set their target and add no reps.
 - Each circle has one game in `games/<game>/`. The app gives the game numbers only. The interface is in `games/CONTRACT.md`.
 - All circles use one calendar of weeks and seasons, from `config.js`.
@@ -53,7 +53,7 @@ Every release also puts its date in the address of each page file: `style.css?v=
 
 ## The data
 
-`data.js` is the one interface to the data. The browser never reads a table. It calls seven database functions in `supabase/migrations/` (`0001_init.sql` and `0002_circle_preview.sql`), through the Supabase REST API with the publishable key. Each function needs an invite code or a person token. With an invite code only, `circle_preview` gives the name and the game of the circle, so that the join page can name it. Row-level security is on for each table with no policy, so the publishable key cannot read a table.
+`data.js` is the one interface to the data. The browser never reads a table. It calls eight database functions in `supabase/migrations/` (`0001` to `0003`), through the Supabase REST API with the publishable key. Each function needs an invite code or a person token. With an invite code only, `circle_preview` gives the name and the game of the circle, so that the join page can name it. Only a person with `can_create` can start a circle (`0003`). The migration gives it to Nick. Row-level security is on for each table with no policy, so the publishable key cannot read a table.
 
 There are two Supabase projects. `push` is production, in `config.js`. `push-staging` is for tests, in `config.staging.js`. The page picks one by its address:
 

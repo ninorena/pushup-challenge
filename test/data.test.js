@@ -7,7 +7,7 @@ const box = () => {
   return { get: () => t, set: (v) => { t = v; } };
 };
 const setup = (today = "2026-12-30") => {
-  const backend = memoryBackend({}, { today: () => today });
+  const backend = memoryBackend({}, { today: () => today, anyoneCreates: true });
   return { backend, person: () => client(backend, box()) };
 };
 
@@ -35,6 +35,19 @@ test("a new person joins with an invite code and a name; a name is unique in a c
   assert.ok(mike.token());
   await assert.rejects(person().join(circle.invite_code, "mike"), /name_taken/);
   await assert.rejects(person().join("nope", "Ann"), /unknown_circle/);
+});
+
+test("only a person with can_create can create a circle", async () => {
+  const backend = memoryBackend({ people: [{ id: "n", token: "nick-token", can_create: true }] }, { today: () => "2026-12-30" });
+  const nick = client(backend, { get: () => "nick-token", set: () => {} });
+  assert.equal(await nick.canCreate(), true);
+  const { circle } = await nick.createCircle("Family", "mountain", "Nick");
+  const mike = client(backend, box());
+  assert.equal(await mike.canCreate(), false);
+  await assert.rejects(mike.createCircle("Mine", "disc-golf", "Mike"), /not_allowed/);
+  await mike.join(circle.invite_code, "Mike");
+  assert.equal(await mike.canCreate(), false);
+  await assert.rejects(mike.createCircle("Mine", "disc-golf", "Mike"), /not_allowed/);
 });
 
 test("preview gives only the name and the game of a circle, with no token (D26)", async () => {
@@ -101,7 +114,7 @@ test("log_entry keeps the limits of the Sheet script", async () => {
 });
 
 test("a circle shows entries from its start date, and earlier tests as targets (D9, D21)", async () => {
-  const backend = memoryBackend({}, { today: () => "2026-12-30" });
+  const backend = memoryBackend({}, { today: () => "2026-12-30", anyoneCreates: true });
   const nick = client(backend, box());
   const fam = (await nick.createCircle("Family", "mountain", "Nick")).circle;
   await nick.log({ date: "2026-12-21", reps: 30, exercise: "pushups-max" });

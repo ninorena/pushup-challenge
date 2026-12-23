@@ -32,18 +32,29 @@ for (const [fn, args] of [["_person", { p_token: "x" }], ["_clean_name", { p_nam
 }
 
 const backend = supabaseBackend(staging);
-const a = client(backend, box());
-const b = client(backend, box());
+const keepA = box();
+const keepB = box();
+const a = client(backend, keepA);
+const b = client(backend, keepB);
 const c = client(backend, box());
 const tag = `check-${Date.now()}`;
 const db = await connect();
 let circleIds = [];
 try {
+  // Only a person with can_create can start a circle (0003). A and B get it here.
+  for (const keep of [keepA, keepB]) keep.set((await db.query("insert into public.people (can_create) values (true) returning token")).rows[0].token);
   const one = (await a.createCircle(`${tag}-1`, "disc-golf", "Ann")).circle;
   const two = (await b.createCircle(`${tag}-2`, "mountain", "Ben")).circle;
   circleIds = [one.id, two.id];
   await a.join(two.invite_code);
   await c.join(two.invite_code, "Cleo");
+
+  // 0003. A person without can_create, and a call with no token, cannot start a circle.
+  const refusal = (p) => p.then(() => "no error", (e) => e.message);
+  const byCleo = await refusal(c.createCircle(`${tag}-3`, "mountain", "Cleo"));
+  const byNobody = await refusal(client(backend, box()).createCircle(`${tag}-4`, "mountain", "X"));
+  check("0003", byCleo === "not_allowed" && byNobody === "not_allowed", `Cleo: ${byCleo}, no token: ${byNobody}`);
+  check("0003", (await a.canCreate()) === true && (await c.canCreate()) === false, "can_create_circle: A true, Cleo false");
 
   // D26. With no token, circle_preview gives the name and the game only, and refuses a wrong code.
   const preview = await client(backend, box()).preview(two.invite_code);

@@ -132,7 +132,7 @@ function demoState() {
   } catch { /* a broken copy: start again */ }
   return seedState(demoSeed);
 }
-const memory = demo ? memoryBackend(demoState(), { onChange: (s) => storageSet(DEMO_KEY, JSON.stringify(s)), today: () => localDate() }) : null;
+const memory = demo ? memoryBackend(demoState(), { onChange: (s) => storageSet(DEMO_KEY, JSON.stringify(s)), today: () => localDate(), anyoneCreates: true }) : null;
 const api = client(demo ? memory : supabaseBackend(db), keep);
 
 function el(tag, attrs = {}, ...children) {
@@ -157,6 +157,8 @@ function table(headers, rows) {
 // The circles of the person, and the one on the page.
 let circles = [];
 let circle = null;
+// For now only Nick can start a circle (Nick, 2026-12-23). Demo mode lets anyone.
+let canCreate = demo;
 // The reply of circle_state from the last successful load, or null.
 let circleData = null;
 // The summary from the last successful load, or null.
@@ -689,6 +691,9 @@ function showPage() {
   let page = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : null;
   const joining = !$("page-join").hidden;
   if (!circle && !OPEN_PAGES.includes(page)) page = null;
+  if (page === "new" && !canCreate) page = null;
+  $("menu-new").hidden = !canCreate;
+  $("welcome-new").hidden = !canCreate;
   $("home").hidden = Boolean(page) || !circle;
   $("page-welcome").hidden = Boolean(page) || Boolean(circle) || joining;
   for (const p of PAGES) $(`page-${p}`).hidden = p !== page;
@@ -733,6 +738,7 @@ const MESSAGES = {
   name_taken: "That name is already in this circle. If it's you, open your personal link. If not, add your last initial, for example Mike R.",
   bad_name: "Enter a name of 1 to 40 characters.",
   unknown_circle: "This invite link does not work. Ask for a new one.",
+  not_allowed: "You can't start a circle yet.",
   unknown_person: "This device has an old link. Open your personal link again.",
   not_a_member: "You are not in this circle.",
   bad_reps: "Enter a whole number, 1 or more.",
@@ -748,6 +754,7 @@ async function refresh() {
       circle = null;
     } else {
       circles = await api.myCircles();
+      if (!demo) canCreate = await api.canCreate().catch(() => false);
       const want = storageGet(CIRCLE_KEY);
       circle = circles.find((c) => c.id === want) || circles[0] || null;
     }
