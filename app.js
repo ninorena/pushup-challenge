@@ -376,7 +376,9 @@ function renderMe() {
 }
 
 // The game of the circle (games/CONTRACT.md). A new week or a new circle mounts it again.
+let gameRenders = 0;
 async function renderGame(week) {
+  const render = ++gameRenders;
   const state = gameState(week, pushupEntries(), knownName(), circle, config);
   let mod;
   try {
@@ -384,6 +386,9 @@ async function renderGame(week) {
   } catch {
     mod = null;
   }
+  // A newer render started while the game file loaded, for example after a switch to a
+  // circle with the other game. It draws the page; this one would draw the old circle.
+  if (render !== gameRenders) return;
   // The describe text always shows. It is also the text for screen readers.
   $("game-text").textContent = mod ? mod.describe(state) : "";
   const key = `${circle.id}|${week ? week.week : 0}`;
