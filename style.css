@@ -113,8 +113,6 @@ nav a { padding: 12px 0; }
 .board .who { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .board .you { font-weight: 400; }
 .board .climbed { text-align: right; font-variant-numeric: tabular-nums; }
-.board .bar { flex-basis: 100%; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
-.board .bar span { display: block; height: 100%; background: var(--accent); }
 
 .mountain { display: block; width: 100%; height: auto; }
 .mountain .rock { fill: var(--bar); }

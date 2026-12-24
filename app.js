@@ -1,6 +1,6 @@
 import { config } from "./config.js?v=2026-12-28";
 import { staging } from "./config.staging.js?v=2026-12-28";
-import { summarize, weekRange, daysBetween, tallestWithin, describe, TEST_EXERCISE, SEASON_WEEKS, exerciseForSet, hasTestFor, testBoard, testExercise, moments, everyoneDays, listed, BEST_EXERCISE, TARGET_EXERCISE, PUSHUP_EXERCISES, SWAP, isSwap, gameState, cheersIn, setsPerWeek } from "./challenge.js?v=2026-12-28";
+import { summarize, weekRange, daysBetween, tallestWithin, describe, TEST_EXERCISE, SEASON_WEEKS, exerciseForSet, hasTestFor, testBoard, testExercise, moments, everyoneDays, listed, BEST_EXERCISE, TARGET_EXERCISE, PUSHUP_EXERCISES, SWAP, isSwap, gameState, cheersIn } from "./challenge.js?v=2026-12-28";
 import { weekly, season } from "./heights.js?v=2026-12-28";
 import { whatsNew, release } from "./whats-new.js?v=2026-12-28";
 import { client, memoryBackend, supabaseBackend, newClientId } from "./data.js?v=2026-12-28";
@@ -320,13 +320,13 @@ function renderMe() {
     title = `Hi, ${known}`;
     if (summary.lastMaxes[known] && week && week.season !== null) {
       body.push(
-        el("p", {}, `Season ${week.season} starts with a new max-reps test. Your first set this season is your test: one set of as many good pushups as you can. It sets your weekly target.`),
+        el("p", {}, `Season ${week.season} starts with a new max-reps test. Your first set this season is your test: one set of as many good pushups as you can. It sets the size of your sets.`),
         el("p", { class: "muted" }, `Your last test: ${summary.lastMaxes[known].reps} on ${prettyDate(summary.lastMaxes[known].date)}.`),
       );
     } else {
       // A person who logged before (a friend from before seasons) has had sets, so this is their next one.
       body.push(
-        el("p", {}, `Your ${days.length ? "next" : "first"} set is your max-reps test: one set of as many good pushups as you can. It sets your weekly target.`),
+        el("p", {}, `Your ${days.length ? "next" : "first"} set is your max-reps test: one set of as many good pushups as you can. It sets the size of your sets.`),
         el("p", { class: "muted" }, "Use the kind of pushup you will train in: wall, box, knee or full."),
       );
     }
@@ -337,10 +337,9 @@ function renderMe() {
     const reps = m ? m.reps : 0;
     const size = summary.setSizes[known];
     // A person who tested before they joined this circle is not on its board until their first set here.
-    const goal = m ? m.goal : week ? setsPerWeek(week.from, config) : 0;
+    // The card shows no weekly target: the medal line under it shows the sets to the next medal.
     body.push(el("p", { class: "muted" },
-      // Sets are the goal. The reps target can be cut for a late start, so the card shows reps without it.
-      m && m.target !== null ? `${reps.toLocaleString()} reps and ${m.steps} of ${m.goal} sets this week.` : !m && goal ? `0 of ${goal} sets this week.` : `${reps.toLocaleString()} reps this week.`,
+      m && m.target !== null ? `${reps.toLocaleString()} reps and ${plural(m.steps, "set")} this week.` : !m && week ? "0 sets this week." : `${reps.toLocaleString()} reps this week.`,
       size ? ` Your sets: about ${size} pushups.` : ""));
     const testedToday = (summary.maxes[known] || []).some((t) => t.date === today);
     if (now().getDay() === 0 && !testedToday && !(week && week.seasonWeek === SEASON_WEEKS)) {
@@ -436,14 +435,12 @@ function renderGroup(week) {
   const rows = [...week.members].sort((a, b) => sameName(b.name, known) - sameName(a.name, known));
   const list = el("ul", { class: "board" });
   for (const m of rows) {
-    // A person with a target shows sets of their goal. In a season, a person with no goal has not tested this season yet.
-    const text = m.goal > 0 ? `${m.steps} of ${m.goal} sets` : week.season !== null && m.steps === 0 ? "Test due" : plural(m.steps, "set");
-    const full = m.goal > 0 ? Math.min(1, m.steps / m.goal) : 0;
+    // The board shows sets and the medal, with no weekly target. In a season, a person with no goal has not tested this season yet.
+    const text = m.goal === 0 && week.season !== null && m.steps === 0 ? "Test due" : plural(m.steps, "set");
     list.append(el(
       "li", {},
       el("span", { class: "who" }, m.name, sameName(m.name, known) ? el("span", { class: "muted you" }, " (you)") : "", medalChip(m.medal)),
-      el("span", { class: m.goal > 0 && m.steps >= m.goal ? "climbed good" : "climbed" }, text),
-      m.goal > 0 ? el("span", { class: "bar", "aria-hidden": "true" }, el("span", { style: `width: ${Math.round(full * 100)}%` })) : "",
+      el("span", { class: "climbed" }, text),
     ));
   }
   // Members with no sets this week are on the list too, so nobody wonders where they went.
@@ -572,13 +569,12 @@ function renderHistory(weeks, seasons) {
 
 // The "How it works" page: what the challenge is, the first three steps, then the rules.
 function renderRules() {
-  const perTest = Math.round(20 * config.weeklyMultiplier);
   const perSet = Math.round(20 * config.setShare);
   const medals = (config.medals || []).filter((m) => !m.hidden);
   $("how-intro").textContent = "Everyone does pushups at their own level. Each week, your circle plays a game together. Each set you log moves the game.";
   const steps = [
     "Open the invite link that someone in your circle sent you, and type your name.",
-    `Do one set of as many good pushups as you can, and log it. Your first set is your max-reps test. It sets your weekly target. A test of 20 gives ${perTest} a week, for example 3 sets of ${perSet} on 5 days.`,
+    `Do one set of as many good pushups as you can, and log it. Your first set is your max-reps test. It sets the size of your sets: a test of 20 gives sets of about ${perSet}.`,
     "Then log each set you do.",
   ];
   const rules = [
@@ -587,13 +583,13 @@ function renderRules() {
     "Only the weekly total counts. If you miss a set, do an extra one on another day.",
     `Most sets are not max sets. An everyday set is about ${Math.round(config.setShare * 100)}% of your test, so you stop with 2 or 3 reps left.`,
     "Pushups not feeling good? Log a set of something else, for example squats. It counts as one set and adds no pushup reps.",
-    "Weeks run Monday to Sunday. A season is 4 weeks. In week 4, do a new test to set your target for the next season. Without a test from week 4 or later, your first set of the new season is your test.",
+    "Weeks run Monday to Sunday. A season is 4 weeks. In week 4, do a new test for the next season. Without a test from week 4 or later, your first set of the new season is your test.",
     "Sunday is max-reps day. A test goes in the Max reps this season table on the Max-reps test page. After a test, you choose once: keep your sets, or set new ones from that test.",
-    "The test in week 4, and your first test of a season, always set your target. Retest when you move to a harder kind of pushup.",
+    "The test in week 4, and your first test of a season, always set the size of your sets. Retest when you move to a harder kind of pushup.",
     `Medals: ${medals.map((m) => `${m.sets} sets in a week is ${m.name.toLowerCase()}`).join(", ")}.`,
     "Cheer a friend when they log 3 or 5 days in a row, or set a new best. Each moment shows on the main page for 3 days.",
     "The board shows the sets each person added. It does not show reps.",
-    "Each time you log a set, it is one set in the game, whatever the number of reps. A target of 3 sets a day for 5 days is 15 sets. The goal of the circle is every target added up, so extra sets cover a friend.",
+    "Each time you log a set, it is one set in the game, whatever the number of reps. Each person who has done a test adds to the goal of the circle, so extra sets cover a friend.",
     // Only the game of the circle on the page. The page does not name the other game.
     ...(circle && circle.game === "disc-golf" ? ["Each set is one throw, and the circle plays the course together."] : []),
     ...(circle && circle.game === "mountain" ? ["One rep is one foot. On Monday, the page shows how high the circle climbed and a mountain of that height. After 4 weeks, it shows a bigger mountain for the season."] : []),
@@ -873,7 +869,7 @@ $("log-form").addEventListener("submit", async (event) => {
   if (entry.exercise === TEST_EXERCISE) {
     // A test has no Undo, as on the test page: a negative test entry would not remove it.
     lastLogged = null;
-    $("form-status").textContent = testSaved(reps, before, "Your target starts today. Wrong number? Save a new test on the Max-reps test page.");
+    $("form-status").textContent = testSaved(reps, before, "Your sets start from this test today. Wrong number? Save a new test on the Max-reps test page.");
   } else {
     showLogged(entry, `Logged ${reps}.`);
   }
@@ -907,7 +903,7 @@ $("test-form").addEventListener("submit", async (event) => {
   $("test-reps").value = "";
   lastLogged = null;
   if (exercise === TEST_EXERCISE) {
-    $("form-status").textContent = testSaved(reps, before, before ? "Your target changes from today." : "Your target starts today.");
+    $("form-status").textContent = testSaved(reps, before, before ? "Your sets change from today." : "Your sets start from this test today.");
     location.hash = "";
     return;
   }
