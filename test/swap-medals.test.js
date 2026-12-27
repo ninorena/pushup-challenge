@@ -90,25 +90,17 @@ test("gameState: before anyone has a target, the goal is the sets of one target"
   assert.equal(state.sets.length, 1);
 });
 
-test("From countEntriesFrom, each logged entry is one set, whatever its reps", () => {
-  const w = week([
-    { name: "Nick", date: "2026-12-29", reps: 20, exercise: "pushups-max" },
-    { name: "Nick", date: "2026-12-29", reps: 130, exercise: "pushups" },
-    { name: "Nick", date: "2026-12-30", reps: 13, exercise: "pushups" },
-  ]);
-  // The test is a set too: 3 entries, 3 sets, also with a target cut for a Tuesday test.
-  assert.equal(member(w, "Nick").steps, 3);
-  const state = gameState(w, [], "Nick", { id: "c", name: "C" }, config);
-  assert.equal(state.players[0].sets, 3);
+test("Sets come from reps, so 3 sets logged as one entry count as 3", () => {
+  const w = week([tested[0], { name: "Nick", date: "2026-12-30", reps: 39, exercise: "pushups" }]);
+  const split = week([tested[0], ...[13, 13, 13].map((reps) => ({ name: "Nick", date: "2026-12-30", reps, exercise: "pushups" }))]);
+  assert.equal(member(w, "Nick").steps, 4);
+  assert.equal(member(split, "Nick").steps, 4);
 });
 
-test("From countEntriesFrom, Undo and Take off reps each take one set back", () => {
-  const w = week([...tested, { name: "Nick", date: "2026-12-29", reps: -13, exercise: "pushups" }]);
-  assert.equal(member(w, "Nick").steps, 1);
-});
-
-test("Before countEntriesFrom, sets still come from reps, so past weeks do not change", () => {
-  const early = { ...config, countEntriesFrom: "2027-01-04" };
-  const w = summarize(tested.concat({ name: "Nick", date: "2026-12-30", reps: 130, exercise: "pushups" }), "2027-01-03", early).weeks.at(-1);
-  assert.ok(member(w, "Nick").steps > 3);
+test("Taking off a few reps to fix a number does not take back the whole set", () => {
+  const entries = [tested[0], { name: "Nick", date: "2026-12-30", reps: 40, exercise: "pushups" }];
+  const fixed = [...entries, { name: "Nick", date: "2026-12-30", reps: -10, exercise: "pushups" }];
+  assert.equal(member(week(entries), "Nick").steps, 4);
+  assert.equal(member(week(fixed), "Nick").steps, 3);
+  assert.equal(gameState(week(fixed), fixed, "Nick", { id: "c", name: "C" }, config).sets.length, 3);
 });

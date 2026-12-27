@@ -589,7 +589,7 @@ function renderRules() {
     `Medals: ${medals.map((m) => `${m.sets} sets in a week is ${m.name.toLowerCase()}`).join(", ")}.`,
     "Cheer a friend when they log 3 or 5 days in a row, or set a new best. Each moment shows on the main page for 3 days.",
     "The board shows the sets each person added. It does not show reps.",
-    "Each time you log a set, it is one set in the game, whatever the number of reps. Each person who has done a test adds to the goal of the circle, so extra sets cover a friend.",
+    "Your reps add up over the week, and each group of reps at your set size is one set in the game. So 3 sets logged as one number still count as 3. Each person who has done a test adds to the goal of the circle, so extra sets cover a friend.",
     // Only the game of the circle on the page. The page does not name the other game.
     ...(circle && circle.game === "disc-golf" ? ["Each set is one throw, and the circle plays the course together."] : []),
     ...(circle && circle.game === "mountain" ? ["One rep is one foot. On Monday, the page shows how high the circle climbed and a mountain of that height. After 4 weeks, it shows a bigger mountain for the season."] : []),
@@ -630,7 +630,7 @@ function renderPages() {
   for (const id of ["test-who", "day-who"]) $(id).textContent = `Logging as ${known}.`;
   const last = summary.lastMaxes[known];
   const kind = testExercise(summary.tests[known] || [], localDate(), config);
-  $("test-last").textContent = `${last ? `Last test: ${last.reps} on ${prettyDate(last.date)}.` : "No test yet."} ${kind === BEST_EXERCISE ? "After you save, you choose once: keep your sets, or set new ones from this test." : "This test sets your target, starting today."}`;
+  $("test-last").textContent = `${last ? `Last test: ${last.reps} on ${prettyDate(last.date)}.` : "No test yet."} ${kind === BEST_EXERCISE ? "After you save, you choose once: keep your sets, or set new ones from this test." : "This test sets the size of your sets, starting today."}`;
   renderTestBoard(known);
   $("take-off").checked = false;
   $("day-submit").textContent = "Log reps";

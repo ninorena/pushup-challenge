@@ -17,10 +17,11 @@ Thank you for sticking with the challenge through the first versions. This one i
 **What is new**
 
 - Our circle plays disc golf at Aquatic Park now. Each set is one throw.
-- Medals: 5 sets in a week is bronze, 10 is silver, and 15 is gold.
+- Medals start Monday, Dec 28: 5 sets in a week is bronze, 10 is silver, and 15 is gold. Sets count from your reps, the same way as before.
 - The board no longer shows a weekly target for each person. It shows your sets and your medal, and your card shows the sets to your next medal.
 - Pushups not feeling good? Tap the link under the button that logs your set, and log a set of squats, lunges, pull-ups, sit-ups or another exercise. It counts as one set.
 - The glute bridges page is gone. To log glute bridges, tap that link, pick "Another exercise" and type it.
+- To invite someone, tap the circle name at the top, then "Invite people to this circle". Don't share the address of your own page, because it is your private link.
 
 ## 2026-12-21: Sunday is max-reps day, and you can cheer each other
 
