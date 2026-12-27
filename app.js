@@ -581,7 +581,7 @@ function renderRules() {
     "Any kind of pushup counts, from wall pushups to one-armed. Use the same kind for your test and your sets.",
     "You can be in more than one circle. Each set you log counts in every circle you are in.",
     "Only the weekly total counts. If you miss a set, do an extra one on another day.",
-    `Most sets are not max sets. An everyday set is about ${Math.round(config.setShare * 100)}% of your test, so you stop with 2 or 3 reps left.`,
+    `Most sets are not max sets. An everyday set is about two-thirds of your test, so most sets feel comfortable.`,
     "Pushups not feeling good? Log a set of something else, for example squats. It counts as one set and adds no pushup reps.",
     "Weeks run Monday to Sunday. A season is 4 weeks. In week 4, do a new test for the next season. Without a test from week 4 or later, your first set of the new season is your test.",
     "Sunday is max-reps day. A test goes in the Max reps this season table on the Max-reps test page. After a test, you choose once: keep your sets, or set new ones from that test.",
@@ -589,7 +589,7 @@ function renderRules() {
     `Medals: ${medals.map((m) => `${m.sets} sets in a week is ${m.name.toLowerCase()}`).join(", ")}.`,
     "Cheer a friend when they log 3 or 5 days in a row, or set a new best. Each moment shows on the main page for 3 days.",
     "The board shows the sets each person added. It does not show reps.",
-    "Your reps add up over the week, and each group of reps at your set size is one set in the game. So 3 sets logged as one number still count as 3. Each person who has done a test adds to the goal of the circle, so extra sets cover a friend.",
+    "Your reps add up over the week, and each group of reps at your set size is one set in the game. So 3 sets logged as one number still count as 3. A max-reps test counts as one set. Each person who has done a test adds to the goal of the circle, so extra sets cover a friend.",
     // Only the game of the circle on the page. The page does not name the other game.
     ...(circle && circle.game === "disc-golf" ? ["Each set is one throw, and the circle plays the course together."] : []),
     ...(circle && circle.game === "mountain" ? ["One rep is one foot. On Monday, the page shows how high the circle climbed and a mountain of that height. After 4 weeks, it shows a bigger mountain for the season."] : []),

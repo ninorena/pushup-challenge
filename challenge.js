@@ -234,6 +234,24 @@ export function stepsFor(reps, target, daysLogged, set, goal) {
   return Math.max(set ? Math.floor(reps / set) : 0, Math.floor((reps * goal) / target));
 }
 
+// Does a week count sets by the set size of each day? From config.setsByDayFrom (the 1.0 release).
+// Earlier weeks keep stepsFor, so the history does not change.
+export function countsByDay(weekFrom, config) {
+  return Boolean(config.setsByDayFrom) && weekFrom >= config.setsByDayFrom;
+}
+
+// The part of a set that one pushup entry adds: its reps divided by the person's set size on
+// that day. A max-reps test is one set. So a test late in a week does not make each rep worth
+// more, and a new test does not change the sets logged before it.
+// tests: the entries that set the set size, [{ date, reps }].
+export function setShareOf(entry, tests, config) {
+  if (entry.exercise === TEST_EXERCISE || entry.exercise === BEST_EXERCISE) return Math.sign(entry.reps);
+  const size = setSize(tests.filter((t) => t.date <= entry.date), config);
+  return size ? entry.reps / size : 0;
+}
+// Whole sets from the sum of the parts. The small number covers rounding (1/3 + 2/3).
+const wholeSets = (sum) => Math.max(0, Math.floor(sum + 1e-9));
+
 // The tallest item in `list` ([{ name, feet }]) that is not taller than `feet`, or null.
 export function tallestWithin(feet, list) {
   let best = null;
@@ -272,7 +290,7 @@ export function summarize(entries, today, config) {
     const week = weekOf(e.date, startDate);
     if (week < 1 || week > currentWeek) continue;
     const key = nameKey(name);
-    if (!people.has(key)) people.set(key, { name, weeks: new Map(), tests: [], maxes: [], dayTotals: new Map(), swaps: new Map(), swapDays: new Map() });
+    if (!people.has(key)) people.set(key, { name, weeks: new Map(), tests: [], maxes: [], pushups: [], dayTotals: new Map(), swaps: new Map(), swapDays: new Map() });
     const p = people.get(key);
     if (isSwap(e.exercise)) {
       // A swap shows the person in the week with no reps. A negative entry takes a swap back.
@@ -286,6 +304,7 @@ export function summarize(entries, today, config) {
     // Choosing new sets adds a target and no reps.
     if (e.exercise === TARGET_EXERCISE) continue;
     p.weeks.set(week, (p.weeks.get(week) || 0) + reps);
+    p.pushups.push({ date: e.date, reps, exercise: e.exercise });
     p.dayTotals.set(e.date, (p.dayTotals.get(e.date) || 0) + reps);
   }
 
@@ -319,7 +338,10 @@ export function summarize(entries, today, config) {
       const days = Array.from({ length: 7 }, (_, i) => p.days.includes(isoDate(utcDay(range.from) + i * DAY_MS)));
       const pushupDays = p.pushupDays.filter((d) => d >= range.from && d <= range.to).length;
       const swaps = Math.max(0, p.swaps.get(w) || 0);
-      const steps = stepsFor(reps, target, pushupDays, set, goal) + swaps;
+      const pushupSets = target !== null && countsByDay(range.from, config)
+        ? wholeSets(p.pushups.filter((e) => e.date >= range.from && e.date <= range.to).reduce((s, e) => s + setShareOf(e, p.tests, config), 0))
+        : stepsFor(reps, target, pushupDays, set, goal);
+      const steps = pushupSets + swaps;
       members.push({
         name: p.name,
         reps,
@@ -400,6 +422,11 @@ export function gameState(week, entries, me, circle, config) {
       .filter((e) => nameKey(String(e.name || "")) === nameKey(m.name) && e.date >= week.from && e.date <= week.to)
       .filter((e) => isSwap(e.exercise) || (PUSHUP_EXERCISES.includes(e.exercise || "pushups") && e.exercise !== TARGET_EXERCISE))
       .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.i - b.i));
+    const byDay = m.target !== null && countsByDay(week.from, config);
+    const tests = entries
+      .filter((e) => nameKey(String(e.name || "")) === nameKey(m.name) && (e.exercise === TEST_EXERCISE || e.exercise === TARGET_EXERCISE))
+      .map((e) => ({ date: e.date, reps: Number(e.reps) }));
+    let shares = 0;
     let reps = 0;
     let swaps = 0;
     const dayTotals = new Map();
@@ -409,10 +436,11 @@ export function gameState(week, entries, me, circle, config) {
       if (isSwap(e.exercise)) swaps += Math.sign(n);
       else {
         reps += n;
+        shares += setShareOf({ ...e, reps: n }, tests, config);
         dayTotals.set(e.date, (dayTotals.get(e.date) || 0) + n);
       }
       const days = [...dayTotals.values()].filter((t) => t > 0).length;
-      const count = Math.max(0, stepsFor(reps, m.target, days, m.set, m.goal) + Math.max(0, swaps));
+      const count = Math.max(0, (byDay ? wholeSets(shares) : stepsFor(reps, m.target, days, m.set, m.goal)) + Math.max(0, swaps));
       while (list.length < count) list.push({ person: m.name, date: e.date });
       list.length = Math.min(list.length, count);
     }

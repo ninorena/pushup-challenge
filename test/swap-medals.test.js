@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { summarize, medalFor, gameState, exerciseForSet, TEST_EXERCISE } from "../challenge.js";
+import { summarize, medalFor, gameState, exerciseForSet, TEST_EXERCISE, BEST_EXERCISE } from "../challenge.js";
 import { config as live } from "../config.js";
 
 // Season 1 starts on Monday 2026-12-28, so the first test sets a target at once.
@@ -103,4 +103,31 @@ test("Taking off a few reps to fix a number does not take back the whole set", (
   assert.equal(member(week(entries), "Nick").steps, 4);
   assert.equal(member(week(fixed), "Nick").steps, 3);
   assert.equal(gameState(week(fixed), fixed, "Nick", { id: "c", name: "C" }, config).sets.length, 3);
+});
+
+test("A test on any day of the week is one set, and a set after it adds one", () => {
+  for (const date of ["2026-12-28", "2026-12-30", "2027-01-01", "2027-01-03"]) {
+    const entries = [{ name: "Nick", date, reps: 20, exercise: "pushups-max" }, { name: "Nick", date, reps: 13, exercise: "pushups" }];
+    const w = week(entries);
+    assert.equal(member(week(entries.slice(0, 1)), "Nick").steps, 1, date);
+    assert.equal(member(w, "Nick").steps, 2, date);
+    assert.equal(member(w, "Nick").medal, null, date);
+    assert.equal(gameState(w, entries, "Nick", { id: "c", name: "C" }, config).sets.length, 2, date);
+  }
+});
+
+test("A new test does not change the sets logged before it, and a leaderboard test is one set", () => {
+  const sets = [tested[0], ...["2026-12-29", "2026-12-30", "2026-12-31"].map((date) => ({ name: "Nick", date, reps: 39, exercise: "pushups" }))];
+  assert.equal(member(week(sets), "Nick").steps, 10);
+  const season = [...sets, { name: "Nick", date: "2027-01-01", reps: 30, exercise: "pushups-max" }];
+  assert.equal(member(week(season), "Nick").steps, 11);
+  const best = [...sets, { name: "Nick", date: "2027-01-03", reps: 30, exercise: BEST_EXERCISE }];
+  assert.equal(member(week(best), "Nick").steps, 11);
+  assert.equal(gameState(week(best), best, "Nick", { id: "c", name: "C" }, config).sets.length, 11);
+});
+
+test("Weeks before setsByDayFrom keep the old count", () => {
+  const late = [{ name: "Nick", date: "2027-01-03", reps: 20, exercise: "pushups-max" }];
+  const old = summarize(late, "2027-01-03", { ...config, setsByDayFrom: "2027-01-04" }).weeks.at(-1);
+  assert.equal(member(old, "Nick").steps, 10);
 });
