@@ -1,39 +1,37 @@
-import { config } from "./config.js?v=2026-12-21";
-import { summarize, weekRange, daysBetween, tallestWithin, describe, TEST_EXERCISE, SEASON_WEEKS, exerciseForSet, hasTestFor, testBoard, testExercise, moments, everyoneDays, cheersIn, cheerExercise, listed, BEST_EXERCISE, TARGET_EXERCISE, PUSHUP_EXERCISES } from "./challenge.js?v=2026-12-21";
-import { weekly, season } from "./heights.js?v=2026-12-21";
-import { whatsNew } from "./whats-new.js?v=2026-12-21";
+import { config } from "./config.js?v=2026-12-28";
+import { staging } from "./config.staging.js?v=2026-12-28";
+import { summarize, weekRange, daysBetween, tallestWithin, describe, TEST_EXERCISE, SEASON_WEEKS, exerciseForSet, hasTestFor, testBoard, testExercise, moments, everyoneDays, listed, BEST_EXERCISE, TARGET_EXERCISE, PUSHUP_EXERCISES, SWAP, isSwap, gameState, cheersIn } from "./challenge.js?v=2026-12-28";
+import { weekly, season } from "./heights.js?v=2026-12-28";
+import { whatsNew, release } from "./whats-new.js?v=2026-12-28";
+import { client, memoryBackend, supabaseBackend, newClientId } from "./data.js?v=2026-12-28";
 
 const $ = (id) => document.getElementById(id);
-const NAME_KEY = "pushup-challenge:name";
-const DEMO_KEY = "pushup-challenge:demo-entries";
+const TOKEN_KEY = "pushup-challenge:token";
+const CIRCLE_KEY = "pushup-challenge:circle";
+const DEMO_KEY = "pushup-challenge:demo-state";
 const SEEN_KEY = "pushup-challenge:whats-new-seen";
 const REVEAL_KEY = "pushup-challenge:reveal-seen";
+// Before 1.0, the page kept the chosen name here. A visitor who has it used the old page.
+const OLD_NAME_KEY = "pushup-challenge:name";
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const params = new URLSearchParams(location.search);
+
+// Which data the page uses. The production database only on the live site. ?db=staging
+// uses the staging database anywhere. Any other address (a preview on this computer)
+// is demo mode, so a preview never writes to the real data.
+const PROD_HOSTS = ["ninorena.github.io"];
+const onStaging = params.get("db") === "staging";
+const db = onStaging ? staging : PROD_HOSTS.includes(location.hostname) ? config : null;
+const demo = !db || !db.supabaseUrl;
+
 // Demo mode only: ?today=YYYY-MM-DD shows the page as it will look on that day.
-const todayOverride = !config.scriptUrl && ISO_DAY.test(params.get("today") || "") ? params.get("today") : null;
+const todayOverride = demo && ISO_DAY.test(params.get("today") || "") ? params.get("today") : null;
 
 function now() {
   if (!todayOverride) return new Date();
   const [y, m, d] = todayOverride.split("-").map(Number);
   return new Date(y, m - 1, d);
-}
-
-// Demo mode: the preview script can put a demo-seed.json file next to the page.
-// It holds the starting entries, the real start dates and the test people to view the page as.
-let demoSeed = null;
-if (!config.scriptUrl) {
-  try {
-    const res = await fetch("demo-seed.json");
-    if (res.ok) demoSeed = await res.json();
-  } catch { /* no seed file: the demo starts empty */ }
-  // With no seed file, the demo starts week 1 and season 1 on this week's Monday, so logging shows results right away.
-  // ?start=YYYY-MM-DD moves both to test past weeks.
-  const startOverride = params.get("start");
-  if (ISO_DAY.test(startOverride || "")) config.startDate = config.seasonStart = startOverride;
-  else if (demoSeed) ({ startDate: config.startDate, seasonStart: config.seasonStart } = demoSeed);
-  else config.startDate = config.seasonStart = thisMonday();
 }
 
 function localDate(d = now()) {
@@ -65,48 +63,77 @@ function storageSet(key, value) {
   try { localStorage.setItem(key, value); } catch { /* private window: skip */ }
 }
 
-// Data access: the Google Apps Script web app, or this browser in demo mode.
-const store = config.scriptUrl
-  ? {
-      async list() {
-        const res = await fetch(config.scriptUrl);
-        const body = await res.json();
-        if (!body.ok) throw new Error(body.error || "Could not load entries.");
-        return body.entries;
-      },
-      async add(entry) {
-        // text/plain keeps the browser from sending a preflight request,
-        // which Apps Script does not answer.
-        let body;
-        try {
-          const res = await fetch(config.scriptUrl, {
-            method: "POST",
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify(entry),
-          });
-          body = await res.json();
-        } catch {
-          // No readable reply. The entry may still have reached the sheet.
-          throw Object.assign(new Error("No reply from the server."), { unconfirmed: true });
-        }
-        if (!body.ok) throw new Error(body.error || "Could not save.");
-      },
+// An address on this site with these search parameters. On staging it keeps ?db=staging.
+function siteUrl(search) {
+  const p = new URLSearchParams(search);
+  if (onStaging) p.set("db", "staging");
+  // Demo mode keeps its test dates, so a tester stays on the same day after a join.
+  if (demo) for (const k of ["start", "today"]) if (params.get(k)) p.set(k, params.get(k));
+  const q = p.toString();
+  return `${location.origin}${location.pathname}${q ? `?${q}` : ""}`;
+}
+
+// The person's token. It is in localStorage and in the page address (D19): on an iPhone,
+// Safari and the Home Screen icon keep separate storage, and the icon opens the address
+// that the page had when the person added it.
+const keep = {
+  get: () => storageGet(TOKEN_KEY),
+  set(token) {
+    storageSet(TOKEN_KEY, token);
+    history.replaceState(null, "", siteUrl({ p: token }) + location.hash);
+  },
+};
+if (params.get("p")) storageSet(TOKEN_KEY, params.get("p"));
+
+// Demo mode: the preview script can put a demo-seed.json file next to the page.
+// It holds the starting entries, the real start dates and the test people to view the page as.
+let demoSeed = null;
+if (demo) {
+  try {
+    const res = await fetch("demo-seed.json");
+    if (res.ok) demoSeed = await res.json();
+  } catch { /* no seed file: the demo starts empty */ }
+  // With no seed file, the demo starts week 1 and season 1 on this week's Monday, so logging shows results right away.
+  // ?start=YYYY-MM-DD moves both to test past weeks.
+  const startOverride = params.get("start");
+  if (ISO_DAY.test(startOverride || "")) config.startDate = config.seasonStart = startOverride;
+  else if (demoSeed) ({ startDate: config.startDate, seasonStart: config.seasonStart } = demoSeed);
+  else config.startDate = config.seasonStart = thisMonday();
+}
+
+// The demo data: one circle with the people and entries of the seed file.
+function seedState(seed) {
+  const state = { people: [], circles: [], memberships: [], entries: [], cheers: [] };
+  if (!seed) return state;
+  const circle = { id: "demo", name: "Demo circle", game: "disc-golf", invite_code: "demo-invite", start_date: config.startDate };
+  state.circles.push(circle);
+  const ids = new Map();
+  const personFor = (name) => {
+    const key = name.trim().toLowerCase();
+    if (!ids.has(key)) {
+      const id = `demo-${ids.size + 1}`;
+      ids.set(key, id);
+      state.people.push({ id, token: `demo-token-${ids.size}` });
+      state.memberships.push({ circle_id: circle.id, person_id: id, name: name.trim(), joined_at: ids.size });
     }
-  : {
-      async list() {
-        const stored = storageGet(DEMO_KEY);
-        if (stored === null && demoSeed) {
-          storageSet(DEMO_KEY, JSON.stringify(demoSeed.entries));
-          return demoSeed.entries;
-        }
-        try { return JSON.parse(stored || "[]"); } catch { return []; }
-      },
-      async add(entry) {
-        const all = await this.list();
-        all.push(entry);
-        storageSet(DEMO_KEY, JSON.stringify(all));
-      },
-    };
+    return ids.get(key);
+  };
+  seed.entries.forEach((e, i) => {
+    if (String(e.exercise || "").startsWith("cheer|")) return;
+    state.entries.push({ person_id: personFor(String(e.name)), date: e.date, reps: Number(e.reps), exercise: e.exercise || "pushups", client_id: `seed-${i}` });
+  });
+  for (const c of cheersIn(seed.entries)) state.cheers.push({ circle_id: circle.id, from_person: personFor(c.by), to_person: personFor(c.to), kind: c.kind, date: c.date });
+  return state;
+}
+function demoState() {
+  try {
+    const stored = JSON.parse(storageGet(DEMO_KEY) || "null");
+    if (stored) return stored;
+  } catch { /* a broken copy: start again */ }
+  return seedState(demoSeed);
+}
+const memory = demo ? memoryBackend(demoState(), { onChange: (s) => storageSet(DEMO_KEY, JSON.stringify(s)), today: () => localDate(), anyoneCreates: true }) : null;
+const api = client(demo ? memory : supabaseBackend(db), keep);
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -127,20 +154,25 @@ function table(headers, rows) {
   );
 }
 
-const NEW_NAME = "__new__";
-let currentName = storageGet(NAME_KEY) || "";
+// The circles of the person, and the one on the page.
+let circles = [];
+let circle = null;
+// For now only Nick can start a circle (Nick, 2026-12-23). Demo mode lets anyone.
+let canCreate = demo;
+// The reply of circle_state from the last successful load, or null.
+let circleData = null;
 // The summary from the last successful load, or null.
 let summary = null;
-// The entries from the last successful load, or null if the last load failed.
-let lastEntries = null;
 // The entry that the Undo button takes back, or null.
 let lastLogged = null;
+// The game on the page: { key, controls } or null.
+let game = null;
+// The disc golf game shows its own scorecard with each player, their sets and medal.
+// The page board shows only when that game is not on the page.
+const gameShowsPlayers = () => circle.game === "disc-golf" && !(game && game.key.startsWith(`${circle.id}|`) && !game.controls);
 
-// The chosen person, spelled as on the board, or null for a new person.
-function knownName() {
-  if (!summary || !currentName) return null;
-  return summary.names.find((n) => n.toLowerCase() === currentName.toLowerCase()) || null;
-}
+// The person on this device, spelled as in the circle.
+const knownName = () => (circleData ? circleData.me : null);
 
 const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const isoDaysAgo = (n) => { const d = now(); d.setDate(d.getDate() - n); return localDate(d); };
@@ -149,9 +181,19 @@ const MOMENT_DAYS = 3;
 const momentLabel = (m) => (m.kind === "best" ? "new best" : `${m.kind === "streak5" ? 5 : 3} days in a row`);
 function momentText(m, you) {
   const who = you ? "You" : m.name;
-  return m.kind === "best" ? `${who} set a new best: ${m.reps}, up ${m.gain}` : `${who} logged ${momentLabel(m)}`;
+  return m.kind === "best" ? `${who} set a new max-reps best: ${m.reps}, up ${m.gain}` : `${who} logged ${momentLabel(m)}`;
 }
-const allCheers = () => (lastEntries ? cheersIn(lastEntries) : []);
+const allCheers = () => (circleData ? circleData.cheers : []);
+const medalChip = (medal) => (medal ? el("span", { class: "medal", "data-medal": medal }, medal) : "");
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+// The weeks of the circle: from the week of its start date.
+const circleWeeks = () => summary.weeks.filter((w) => w.to >= circle.start_date);
+// A hidden medal is named only after someone in the circle gets it.
+function shownMedals() {
+  const got = new Set(summary.weeks.flatMap((w) => w.members.map((m) => m.medal)));
+  return (config.medals || []).filter((m) => !m.hidden || got.has(m.name));
+}
 
 // The "On the climb" card: moments from the last 3 days, each with a Cheer button,
 // and the days everyone on the board logged. Hidden when there is none.
@@ -162,12 +204,27 @@ function renderMoments() {
   const from = isoDaysAgo(MOMENT_DAYS - 1);
   const week = summary.weeks.at(-1);
   const names = week ? week.members.map((m) => m.name) : [];
-  const list = moments(summary.loggedDays, summary.maxes, from, today).reverse();
+  // Moments from before the circle started are not news to it. Two bests on one day show once,
+  // as the higher one, because a cheer is for a kind of moment on a day.
+  const seen = new Set();
+  const list = moments(summary.loggedDays, summary.maxes, from, today)
+    .filter((m) => m.date >= circle.start_date)
+    .sort((a, b) => (a.kind === "best" && b.kind === "best" ? b.reps - a.reps : 0))
+    .filter((m) => {
+      const key = `${m.name.toLowerCase()}|${m.kind}|${m.date}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   const group = everyoneDays(names, summary.loggedDays, from, today).reverse();
   $("moments").hidden = list.length === 0 && group.length === 0;
   const known = knownName();
   const cheers = allCheers();
-  for (const d of group) box.append(el("p", { class: "good" }, d === today ? "Everyone on the board logged today." : `Everyone on the board logged on ${dayDate(d)}.`));
+  // "On the climb" is a mountain heading. A disc golf circle gets its own.
+  $("moments").querySelector("h2").textContent = circle.game === "disc-golf" ? "On the course" : "On the climb";
+  const who = listed(names.map((n) => (known && sameName(n, known) ? "you" : n)));
+  for (const d of group) box.append(el("p", { class: "good" }, d === today ? `Everyone with sets this week logged today: ${who}.` : `Everyone with sets this week logged on ${dayDate(d)}: ${who}.`));
   if (list.length === 0) return;
   const ul = el("ul", { class: "board moments" });
   for (const m of list) {
@@ -180,11 +237,14 @@ function renderMoments() {
       button.disabled = done;
       button.addEventListener("click", async () => {
         lastLogged = null;
-        if (await save({ name: known, date: today, reps: 1, exercise: cheerExercise(m) }, button)) $("form-status").textContent = `You cheered ${m.name}.`;
+        // The line goes in this card, next to the cheer, not under the log form.
+        const status = el("span");
+        const ok = await run(() => api.cheer(circle.id, m.name, m.kind, m.date), button, status);
+        $("moments-body").prepend(el("p", { class: "muted" }, ok ? `You cheered ${m.name}.` : status.textContent));
       });
       li.append(button);
     }
-    if (by.length) li.append(el("span", { class: "muted by" }, `Cheered by ${listed(by)}`));
+    if (by.length) li.append(el("span", { class: "muted by" }, `Cheered by ${listed(by.map((b) => (sameName(b, known) ? "you" : b)))}`));
     ul.append(li);
   }
   box.append(ul);
@@ -202,37 +262,56 @@ const feetText = (n) => `${n.toLocaleString()} ${n === 1 ? "foot" : "feet"}`;
 const mountainLink = (item) => el("a", { href: item.source, target: "_blank", rel: "noopener" }, item.name);
 const comparedTo = (feet, item) => [`${feet === item.feet ? "as high as" : "higher than"} `, mountainLink(item), ` (${item.feet.toLocaleString()} ft)`];
 
+// The medal line on the card: the medal of the week and the sets to the next one.
+function medalLine(m, week) {
+  // Medals start in the week of the release: before it, the card names no medal.
+  if (!week || week.from < config.medalsFrom) return "";
+  const next = shownMedals().find((x) => x.sets > m.steps);
+  const toNext = next ? `${plural(next.sets - m.steps, "more set")} to ${next.name} (${next.sets} sets in a week).` : "";
+  if (m.medal) return el("p", {}, "This week: ", medalChip(m.medal), ` ${toNext}`);
+  return toNext ? el("p", { class: "muted" }, toNext) : "";
+}
+
+// Is the log form set to a swap, and for which exercise?
+function swapChoice() {
+  if ($("swap-choices").hidden) return null;
+  const picked = document.querySelector('input[name="swap"]:checked');
+  if (!picked) return "";
+  return picked.value === "other" ? $("swap-other").value.trim() : picked.value;
+}
+function setSwapMode(on) {
+  $("swap-choices").hidden = !on;
+  $("swap-link").hidden = on;
+  $("swap-cancel").hidden = !on;
+  // The line about the last save belongs to that save, not to the form that opens now.
+  if (on) {
+    lastLogged = null;
+    $("form-status").textContent = "";
+  }
+  if (!on) {
+    for (const r of document.querySelectorAll('input[name="swap"]')) r.checked = false;
+    $("swap-other").value = "";
+    $("swap-other-label").hidden = true;
+  }
+  renderMe();
+}
+
 // The card for the person: who they are, where they are, and the form to log today.
 function renderMe() {
+  if (!summary) return;
   const today = localDate();
   const known = knownName();
   const head = $("me-head");
   head.replaceChildren();
-  $("who").hidden = Boolean(known);
-  $("switch-name").hidden = !known;
-  $("new-name").required = !known;
   let button = "Log reps";
-  $("reps-label").textContent = "Pushups today";
-
-  // A person with no test logs one set of as many pushups as they can. It is their test.
-  const testFirst = [
-    el("p", {}, "Your first set is your max-reps test: one set of as many good pushups as you can. It sets your weekly target."),
-    el("p", { class: "muted" }, "Use the kind of pushup you will train in: wall, box, knee or full."),
-  ];
-
-  if (!known) {
-    head.append(el("h2", {}, "Start here"), ...testFirst);
-    $("reps-label").textContent = "Pushups in one set";
-    $("submit").textContent = "Save my test";
-    return;
-  }
+  $("reps-label").textContent = "Pushups in this set";
 
   const days = summary.loggedDays[known] || [];
   const loggedToday = days.includes(today);
   const before = days.filter((d) => d < today).at(-1);
   const back = Boolean(before) && daysBetween(before, today) >= config.comebackAfterDays;
   const week = summary.weeks.at(-1);
-  const m = week ? week.members.find((x) => x.name === known) : null;
+  const m = week ? week.members.find((x) => sameName(x.name, known)) : null;
   let title;
   const body = [];
 
@@ -241,11 +320,15 @@ function renderMe() {
     title = `Hi, ${known}`;
     if (summary.lastMaxes[known] && week && week.season !== null) {
       body.push(
-        el("p", {}, `Season ${week.season} starts with a new max-reps test. Your first set this season is your test: one set of as many good pushups as you can. It sets your weekly target.`),
+        el("p", {}, `Season ${week.season} starts with a new max-reps test. Your first set this season is your test: one set of as many good pushups as you can. It sets the size of your sets.`),
         el("p", { class: "muted" }, `Your last test: ${summary.lastMaxes[known].reps} on ${prettyDate(summary.lastMaxes[known].date)}.`),
       );
     } else {
-      body.push(...testFirst);
+      // A person who logged before (a friend from before seasons) has had sets, so this is their next one.
+      body.push(
+        el("p", {}, `Your ${days.length ? "next" : "first"} set is your max-reps test: one set of as many good pushups as you can. It sets the size of your sets.`),
+        el("p", { class: "muted" }, "Use the kind of pushup you will train in: wall, box, knee or full."),
+      );
     }
     $("reps-label").textContent = "Pushups in one set";
     button = "Save my test";
@@ -253,12 +336,14 @@ function renderMe() {
     title = loggedToday ? `You showed up today, ${known}` : `Hi, ${known}`;
     const reps = m ? m.reps : 0;
     const size = summary.setSizes[known];
+    // A person who tested before they joined this circle is not on its board until their first set here.
+    // The card shows no weekly target: the medal line under it shows the sets to the next medal.
     body.push(el("p", { class: "muted" },
-      m && m.target !== null ? `${reps.toLocaleString()} of ${m.target.toLocaleString()} reps this week, ${m.steps} of ${m.goal} steps.` : `${reps.toLocaleString()} reps this week.`,
-      size ? ` Your sets: about ${size}, one step each.` : ""));
+      m && m.target !== null ? `${reps.toLocaleString()} reps and ${plural(m.steps, "set")} this week.` : !m && week ? "0 sets this week." : `${reps.toLocaleString()} reps this week.`,
+      size ? ` Your sets: about ${size} pushups.` : ""));
     const testedToday = (summary.maxes[known] || []).some((t) => t.date === today);
     if (now().getDay() === 0 && !testedToday && !(week && week.seasonWeek === SEASON_WEEKS)) {
-      body.push(el("p", {}, "It's Sunday, max-reps day. ", el("a", { href: "#test" }, "Do a max-reps test"), " if you want to. It goes on the leaderboard."));
+      body.push(el("p", {}, "It's Sunday, max-reps day. ", el("a", { href: "#test" }, "Do a max-reps test"), " if you want to. It goes in the Max reps this season table."));
     }
     const got = week ? allCheers().filter((c) => sameName(c.to, known) && c.date >= week.from) : [];
     const byMoment = new Map();
@@ -269,54 +354,73 @@ function renderMe() {
     }
     if (loggedToday) button = "Log another set";
   }
+  if (testedThisSeason) body.push(medalLine(m || { steps: 0, medal: null }, week));
 
   if (back) {
     // The first day back after days off gets a welcome, not a mark on the board.
     head.append(el("div", { class: "welcome" },
       el("h2", {}, `Welcome back, ${known}`),
-      el("p", {}, loggedToday ? "You showed up today." : testedThisSeason ? "Any pushups today count." : "Start with your test.")));
+      el("p", {}, loggedToday ? "You showed up today." : testedThisSeason ? "Log a set when you are ready." : "Start with your test.")));
     head.append(...body);
   } else {
     head.append(el("h2", {}, title), ...body);
   }
+  // A swap is never a test, so it has its own label and button.
+  const swap = swapChoice();
+  if (swap !== null) {
+    $("reps-label").textContent = swap ? `${swap} in this set` : "Reps in this set";
+    button = "Log the swap";
+  }
   $("submit").textContent = button;
 }
 
-// The name list for a person the page does not know yet.
-function renderNameSelect() {
-  const select = $("name-select");
-  select.replaceChildren(
-    el("option", { value: NEW_NAME }, "I'm new"),
-    ...summary.names.map((n) => el("option", { value: n }, n)),
-  );
-  select.value = NEW_NAME;
+// The game of the circle (games/CONTRACT.md). A new week or a new circle mounts it again.
+let gameRenders = 0;
+async function renderGame(week) {
+  const render = ++gameRenders;
+  // The circle of this render. A switch changes `circle` before the new circle loads.
+  const forCircle = circle;
+  const state = gameState(week, pushupEntries(), knownName(), forCircle, config);
+  let mod;
+  try {
+    mod = await import(`./games/${forCircle.game}/index.js?v=${release}`);
+  } catch {
+    mod = null;
+  }
+  // A newer render started while the game file loaded, for example after a switch to a
+  // circle with the other game, or the circle changed and its data is still loading.
+  // The newer render draws the page; this one would draw the old circle.
+  if (render !== gameRenders || !circle || circle.id !== forCircle.id) return;
+  // The describe text always shows. It is also the text for screen readers.
+  $("game-text").textContent = mod ? mod.describe(state) : "";
+  const key = `${forCircle.id}|${week ? week.week : 0}`;
+  if (game && game.key === key && game.controls) {
+    game.controls.update(state);
+    return;
+  }
+  if (game && game.controls) game.controls.destroy();
+  const box = $("game");
+  box.replaceChildren();
+  // The box has its height before the game measures it.
+  box.classList.add("has-game");
+  box.dataset.game = forCircle.game;
+  let controls = null;
+  try {
+    controls = mod ? mod.mount(box, state) : null;
+  } catch {
+    controls = null;
+  }
+  // With no game, only the describe text shows.
+  if (!controls) {
+    box.replaceChildren();
+    box.classList.remove("has-game");
+  }
+  game = { key, controls };
+  // With no game on the page, the board takes the place of the scorecard.
+  if (!controls && forCircle.game === "disc-golf") renderGroup(week);
 }
 
-// The mountain: the climber moves up the left side as the group adds steps.
-function mountain(week) {
-  const f = week.maxSteps ? Math.min(1, week.steps / week.maxSteps) : 0;
-  const base = [14, 108];
-  const top = [226, 16];
-  const at = [base[0] + (top[0] - base[0]) * f, base[1] + (top[1] - base[1]) * f];
-  const ns = "http://www.w3.org/2000/svg";
-  const node = (tag, attrs) => {
-    const n = document.createElementNS(ns, tag);
-    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-    return n;
-  };
-  const svg = node("svg", { viewBox: "0 0 320 120", class: "mountain", role: "img", "aria-label": `The group is at ${week.steps} of ${week.maxSteps} steps to the summit.` });
-  svg.append(
-    node("polygon", { points: `${base} ${top} 306,108`, class: "rock" }),
-    node("line", { x1: top[0], y1: top[1], x2: top[0], y2: top[1] - 12, class: "pole" }),
-    node("polygon", { points: `${top[0]},${top[1] - 12} ${top[0] + 12},${top[1] - 8} ${top[0]},${top[1] - 4}`, class: f >= 1 ? "flag reached" : "flag" }),
-    node("line", { x1: base[0], y1: base[1], x2: top[0], y2: top[1], class: "trail" }),
-    node("line", { x1: base[0], y1: base[1], x2: at[0], y2: at[1], class: "climbed" }),
-    node("circle", { cx: at[0], cy: at[1], r: 7, class: "climber" }),
-  );
-  return svg;
-}
-
-// The card for the group: the climb, then one row for each person with the steps they added.
+// The card for the group: the game, then one row for each person with their sets and medal.
 function renderGroup(week) {
   const box = $("group-body");
   box.replaceChildren();
@@ -324,28 +428,25 @@ function renderGroup(week) {
     box.append(el("p", { class: "muted" }, "Nobody has logged this week yet."));
     return;
   }
-  const summit = week.maxSteps > 0 && week.steps >= week.maxSteps;
-  const climb = week.maxSteps > 0 ? `${week.steps} of ${week.maxSteps} steps to the summit.` : `${week.steps} ${week.steps === 1 ? "step" : "steps"} so far.`;
-  box.append(
-    mountain(week),
-    el("p", { class: summit ? "good" : "" }, summit ? `Summit reached: ${week.steps} of ${week.maxSteps} steps.` : climb),
-    el("p", { class: "muted" }, `${feetText(week.feet)} climbed this week. One set is one step. One rep is one foot.`),
-  );
+  if (gameShowsPlayers()) return;
+  // Feet are for the mountain game. A disc golf circle with no game on the page gets the list only.
+  if (circle.game !== "disc-golf") box.append(el("p", { class: "muted" }, `${feetText(week.feet)} climbed this week. One set is one step. One rep is one foot.`));
   const known = knownName();
-  const rows = [...week.members].sort((a, b) => (b.name === known) - (a.name === known));
+  const rows = [...week.members].sort((a, b) => sameName(b.name, known) - sameName(a.name, known));
   const list = el("ul", { class: "board" });
   for (const m of rows) {
-    const unit = m.steps === 1 ? "step" : "steps";
-    // A person with a target shows steps of their goal. Before seasons, a person shows the steps they added.
-    // In a season, a person with no goal has not tested this season yet.
-    const text = m.goal > 0 ? `${m.steps} of ${m.goal} steps` : week.season !== null ? "Test due" : `${m.steps} ${unit}`;
-    const full = m.goal > 0 ? Math.min(1, m.steps / m.goal) : 0;
+    // The board shows sets and the medal, with no weekly target. In a season, a person with no goal has not tested this season yet.
+    const text = m.goal === 0 && week.season !== null && m.steps === 0 ? "Test due" : plural(m.steps, "set");
     list.append(el(
       "li", {},
-      el("span", { class: "who" }, m.name, m.name === known ? el("span", { class: "muted you" }, " (you)") : ""),
-      el("span", { class: m.goal > 0 && m.steps >= m.goal ? "climbed good" : "climbed" }, text),
-      m.goal > 0 ? el("span", { class: "bar", "aria-hidden": "true" }, el("span", { style: `width: ${Math.round(full * 100)}%` })) : "",
+      el("span", { class: "who" }, m.name, sameName(m.name, known) ? el("span", { class: "muted you" }, " (you)") : "", medalChip(m.medal)),
+      el("span", { class: "climbed" }, text),
     ));
+  }
+  // Members with no sets this week are on the list too, so nobody wonders where they went.
+  const quiet = (circleData ? circleData.members : []).filter((n) => !week.members.some((m) => sameName(m.name, n)));
+  for (const n of quiet) {
+    list.append(el("li", {}, el("span", { class: "who" }, n, sameName(n, known) ? el("span", { class: "muted you" }, " (you)") : ""), el("span", { class: "climbed muted" }, "No sets yet")));
   }
   box.append(list);
 }
@@ -357,8 +458,28 @@ function renderReveal(weeks, seasons) {
   const lastSeason = last && last.season !== null ? seasons[last.season - 1] : null;
   // A season that just ended shows its mountain, also if nobody logged in its last week.
   const seasonEnded = Boolean(lastSeason) && lastSeason.complete && last.seasonWeek === SEASON_WEEKS && lastSeason.feet > 0;
-  if (!last || (last.members.length === 0 && !seasonEnded) || storageGet(REVEAL_KEY) === String(last.week)) {
+  const seenKey = `${REVEAL_KEY}:${circle.id}`;
+  if (!last || (last.members.length === 0 && !seasonEnded) || storageGet(seenKey) === String(last.week)) {
     box.hidden = true;
+    return;
+  }
+  const close = el("button", { type: "button", class: "secondary" }, "Got it");
+  close.addEventListener("click", () => {
+    storageSet(seenKey, String(last.week));
+    box.hidden = true;
+  });
+  // A disc golf circle gets its sets and medals. The mountain heights are for the mountain game.
+  if (circle.game === "disc-golf") {
+    if (last.members.length === 0) {
+      box.hidden = true;
+      return;
+    }
+    box.replaceChildren(
+      el("h2", {}, `Last week, together: ${plural(last.steps, "set")}`),
+      last.from >= config.medalsFrom ? el("p", {}, medalsText(last) || "No medals last week.") : "",
+      close,
+    );
+    box.hidden = false;
     return;
   }
   const peak = tallestWithin(last.feet, weekly);
@@ -368,11 +489,6 @@ function renderReveal(weeks, seasons) {
   );
   if (peak) box.append(el("p", { class: "muted" }, describe(peak)));
   if (seasonEnded) box.append(...seasonLines(lastSeason));
-  const close = el("button", { type: "button", class: "secondary" }, "Got it");
-  close.addEventListener("click", () => {
-    storageSet(REVEAL_KEY, String(last.week));
-    box.hidden = true;
-  });
   box.append(close);
   box.hidden = false;
 }
@@ -392,7 +508,17 @@ function seasonLines(s) {
   return lines;
 }
 
-// The "Past weeks" page: the feet and the mountain of each finished week.
+// "Gold: Nick. Bronze: Josh and Ann." for a past week, or "".
+function medalsText(week) {
+  const parts = [];
+  for (const medal of [...(config.medals || [])].reverse()) {
+    const names = week.members.filter((m) => m.medal === medal.name).map((m) => m.name);
+    if (names.length) parts.push(`${medal.name}: ${listed(names)}.`);
+  }
+  return parts.join(" ");
+}
+
+// The "Past weeks" page: the feet and the mountain of each finished week, and its medals.
 function renderHistory(weeks, seasons) {
   const box = $("history");
   box.replaceChildren();
@@ -401,51 +527,73 @@ function renderHistory(weeks, seasons) {
     box.append(el("p", { class: "muted" }, "Finished weeks show up here."));
     return;
   }
-  for (const s of seasons.filter((x) => x && x.complete).reverse()) {
-    box.append(...seasonLines(s));
+  // A disc golf circle gets the sets and medals of each week, with no mountains.
+  const discGolf = circle.game === "disc-golf";
+  if (!discGolf) {
+    for (const s of seasons.filter((x) => x && x.complete).reverse()) {
+      box.append(...seasonLines(s));
+    }
   }
   // Each season gets a heading row, so a week's label is short enough for a narrow phone.
   const rows = [];
   let lastSeason;
   for (const w of past) {
-    if (w.season !== null && w.season !== lastSeason) {
-      rows.push(el("tr", { class: "group" }, el("th", { colspan: "3", scope: "colgroup" }, `Season ${w.season}`)));
+    // The weeks before season 1 get a heading too, so they do not read as part of the season above them.
+    if (w.season !== lastSeason) {
+      rows.push(el("tr", { class: "group" }, el("th", { colspan: "3", scope: "colgroup" }, w.season === null ? "Before seasons" : `Season ${w.season}`)));
     }
     lastSeason = w.season;
     const peak = tallestWithin(w.feet, weekly);
     const label = w.season === null ? `Week ${w.week}` : `Week ${w.seasonWeek}`;
+    const medals = medalsText(w);
+    if (discGolf) {
+      rows.push(el(
+        "tr", {},
+        el("td", {}, label, el("div", { class: "muted nowrap" }, shortRange(w.from, w.to))),
+        el("td", { class: "num" }, String(w.steps)),
+        el("td", {}, medals || "–"),
+      ));
+      continue;
+    }
     rows.push(el(
       "tr", {},
       el("td", {}, label, el("div", { class: "muted nowrap" }, shortRange(w.from, w.to))),
       el("td", { class: "num" }, w.feet.toLocaleString()),
-      el("td", {}, ...(peak ? [mountainLink(peak), ` (${peak.feet.toLocaleString()} ft)`, el("div", { class: "muted" }, describe(peak))] : ["–"])),
+      el("td", {}, ...(peak ? [mountainLink(peak), ` (${peak.feet.toLocaleString()} ft)`, el("div", { class: "muted" }, describe(peak))] : ["–"]), medals ? el("div", {}, medals) : ""),
     ));
   }
-  box.append(table([["Week"], ["Feet", "num"], ["Higher than"]], rows));
+  box.append(discGolf ? table([["Week"], ["Sets", "num"], ["Medals"]], rows) : table([["Week"], ["Feet", "num"], ["Higher than"]], rows));
+  // A "–" before medals existed is not a week with no medal.
+  if (discGolf && past.at(-1).from < config.medalsFrom) box.append(el("p", { class: "muted" }, `Medals start in the week of ${prettyDate(config.medalsFrom)}.`));
 }
 
 // The "How it works" page: what the challenge is, the first three steps, then the rules.
 function renderRules() {
-  const perTest = Math.round(20 * config.weeklyMultiplier);
   const perSet = Math.round(20 * config.setShare);
-  $("how-intro").textContent = "Everyone does pushups at their own level. Each week, the group climbs a mountain together.";
+  const medals = (config.medals || []).filter((m) => !m.hidden);
+  $("how-intro").textContent = "Everyone does pushups at their own level. Each week, your circle plays a game together. Each set you log moves the game.";
   const steps = [
-    "Choose your name. If you are not on the list, choose \"I'm new\".",
-    `Do one set of as many good pushups as you can, and log it. Your first set is your max-reps test. It sets your weekly target. A test of 20 gives ${perTest} a week, for example 3 sets of ${perSet} on 5 days.`,
+    "Open the invite link that someone in your circle sent you, and type your name.",
+    `Do one set of as many good pushups as you can, and log it. Your first set is your max-reps test. It sets the size of your sets: a test of 20 gives sets of about ${perSet}.`,
     "Then log each set you do.",
   ];
   const rules = [
     "Any kind of pushup counts, from wall pushups to one-armed. Use the same kind for your test and your sets.",
+    "You can be in more than one circle. Each set you log counts in every circle you are in.",
     "Only the weekly total counts. If you miss a set, do an extra one on another day.",
-    `Most sets are not max sets. An everyday set is about ${Math.round(config.setShare * 100)}% of your test, so you stop with 2 or 3 reps left.`,
-    "Weeks run Monday to Sunday. A season is 4 weeks. In week 4, do a new test to set your target for the next season. Without a test from week 4 or later, your first set of the new season is your test.",
-    "Sunday is max-reps day. A test goes on the leaderboard on the Max-reps test page. After a test, you choose once: keep your sets, or set new ones from that test.",
-    "The test in week 4, and your first test of a season, always set your target. Retest when you move to a harder kind of pushup.",
+    `Most sets are not max sets. An everyday set is about two-thirds of your test, so most sets feel comfortable.`,
+    "Pushups not feeling good? Log a set of something else, for example squats. It counts as one set and adds no pushup reps.",
+    "Weeks run Monday to Sunday. A season is 4 weeks. In week 4, do a new test for the next season. Without a test from week 4 or later, your first set of the new season is your test.",
+    "Sunday is max-reps day. A test goes in the Max reps this season table on the Max-reps test page. After a test, you choose once: keep your sets, or set new ones from that test.",
+    "The test in week 4, and your first test of a season, always set the size of your sets. Retest when you move to a harder kind of pushup.",
+    `Medals: ${medals.map((m) => `${m.sets} sets in a week is ${m.name.toLowerCase()}`).join(", ")}.`,
     "Cheer a friend when they log 3 or 5 days in a row, or set a new best. Each moment shows on the main page for 3 days.",
-    "The board shows the steps each person added to the climb. It does not show reps.",
-    "The climb: each set at your set size is one step, and reps add up over the week. A target of 3 sets a day for 5 days is 15 steps. Before your test, each day you log is 3 steps. The summit is every target added up, so extra sets cover a friend.",
-    "One rep is one foot. On Monday, the page shows how high the group climbed and a mountain of that height. After 4 weeks, it shows a bigger mountain for the season.",
-    "Skip two weeks in a row and you leave the climb until you log again. No penalty.",
+    "The board shows the sets each person added. It does not show reps.",
+    "Your reps add up over the week, and each group of reps at your set size is one set in the game. So 3 sets logged as one number still count as 3. A max-reps test counts as one set. Each person who has done a test adds to the goal of the circle, so extra sets cover a friend.",
+    // Only the game of the circle on the page. The page does not name the other game.
+    ...(circle && circle.game === "disc-golf" ? ["Each set is one throw, and the circle plays the course together."] : []),
+    ...(circle && circle.game === "mountain" ? ["One rep is one foot. On Monday, the page shows how high the circle climbed and a mountain of that height. After 4 weeks, it shows a bigger mountain for the season."] : []),
+    "Skip two weeks in a row and you leave the board until you log again. No penalty.",
     "Logged the wrong number? Tap Undo right after you log. For an older mistake, open \"Another day\".",
   ];
   $("first-steps").replaceChildren(...steps.map((t) => el("li", {}, t)));
@@ -455,7 +603,8 @@ function renderRules() {
 // The latest release note, until this person closes it.
 function renderWhatsNew() {
   const box = $("whats-new");
-  if (storageGet(SEEN_KEY) === whatsNew.date) {
+  // The note is for the friends from before the release: a circle that started on or after it is new.
+  if (storageGet(SEEN_KEY) === whatsNew.date || !circle || circle.start_date >= whatsNew.date) {
     box.hidden = true;
     return;
   }
@@ -475,16 +624,13 @@ function renderWhatsNew() {
   });
 }
 
-// The test page and the "Another day" page need a person with a name on the board.
+// The test page and the "Another day" page.
 function renderPages() {
   const known = knownName();
-  for (const id of ["test-form", "day-form"]) $(id).hidden = !known;
-  for (const id of ["test-who", "day-who"]) {
-    $(id).textContent = known ? `Logging as ${known}.` : "First log a day on the main page, or choose your name there.";
-  }
-  const last = known ? summary.lastMaxes[known] : null;
-  const kind = known ? testExercise(summary.tests[known] || [], localDate(), config) : TEST_EXERCISE;
-  $("test-last").textContent = `${last ? `Last test: ${last.reps} on ${prettyDate(last.date)}.` : "No test yet."} ${kind === BEST_EXERCISE ? "After you save, you choose once: keep your sets, or set new ones from this test." : "This test sets your target, starting today."}`;
+  for (const id of ["test-who", "day-who"]) $(id).textContent = `Logging as ${known}.`;
+  const last = summary.lastMaxes[known];
+  const kind = testExercise(summary.tests[known] || [], localDate(), config);
+  $("test-last").textContent = `${last ? `Last test: ${last.reps} on ${prettyDate(last.date)}.` : "No test yet."} ${kind === BEST_EXERCISE ? "After you save, you choose once: keep your sets, or set new ones from this test." : "This test sets the size of your sets, starting today."}`;
   renderTestBoard(known);
   $("take-off").checked = false;
   $("day-submit").textContent = "Log reps";
@@ -503,8 +649,8 @@ function renderTestBoard(known) {
   box.append(table(
     [["Name"], ["Max", "num"], ["Change", "num"]],
     rows.map((r) => el(
-      "tr", r.name === known ? { class: "you" } : {},
-      el("td", {}, r.name, r.name === known ? el("span", { class: "muted" }, " (you)") : "", el("div", { class: "muted nowrap" }, prettyDate(r.date))),
+      "tr", sameName(r.name, known) ? { class: "you" } : {},
+      el("td", {}, r.name, sameName(r.name, known) ? el("span", { class: "muted" }, " (you)") : "", el("div", { class: "muted nowrap" }, prettyDate(r.date))),
       el("td", { class: "num" }, String(r.reps)),
       el("td", { class: r.change > 0 ? "num good" : "num" }, change(r.change)),
     )),
@@ -512,164 +658,236 @@ function renderTestBoard(known) {
   box.append(el("p", { class: "muted" }, "Each person tests in their own kind of pushup: wall, box, knee or full. Change is from their test before."));
 }
 
-// The second mountain, on the #bridges page. Only the link under the group climb leads to it.
-// Its sets do not count on the pushup mountain. One set is one step.
-const BRIDGES = "glute-bridges";
-const BRIDGES_SUMMIT = 15; // 3 sets a day, 5 days a week
-function renderBridges(week) {
-  const box = $("bridges-body");
-  box.replaceChildren();
-  const known = knownName();
-  $("bridges-form").hidden = !known;
-  $("bridges-who").textContent = known ? `Logging as ${known}.` : "First log a day on the main page, or choose your name there.";
-  if (!week || !lastEntries) return;
-  // An entry with negative reps takes a set back.
-  const sets = new Map();
-  for (const e of lastEntries) {
-    if (e.exercise !== BRIDGES || e.date < week.from || e.date > week.to) continue;
-    const n = String(e.name || "").trim();
-    if (n) sets.set(n, (sets.get(n) || 0) + Math.sign(Number(e.reps) || 0));
+// The circle menu: the circles to switch to. The other flows are links to pages.
+function renderMenu() {
+  $("circle-button").hidden = !circle;
+  // With no circle there is no week to show, so "Loading…" goes.
+  $("week-label").hidden = !circle;
+  if (!circle) return;
+  $("circle-button").textContent = circle.name;
+  const list = $("circle-list");
+  list.replaceChildren();
+  list.hidden = circles.length < 2;
+  for (const c of circles) {
+    const b = el("button", { type: "button", ...(c.id === circle.id ? { "aria-current": "true" } : {}) }, c.name);
+    b.addEventListener("click", () => {
+      closeMenu();
+      if (c.id !== circle.id) switchTo(c.id);
+    });
+    list.append(el("li", {}, b));
   }
-  const people = [...sets].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
-  const steps = people.reduce((t, [, n]) => t + n, 0);
-  box.append(
-    mountain({ steps, maxSteps: BRIDGES_SUMMIT }),
-    el("p", { class: steps >= BRIDGES_SUMMIT ? "good" : "" }, steps >= BRIDGES_SUMMIT ? `Summit reached: ${steps} of ${BRIDGES_SUMMIT} steps.` : `${steps} of ${BRIDGES_SUMMIT} steps to the summit this week.`),
-    el("p", { class: "muted" }, "One set is one step."),
-  );
-  if (people.length) {
-    box.append(el("ul", { class: "board" }, ...people.map(([n, s]) => el("li", {},
-      el("span", { class: "who" }, n, n === known ? el("span", { class: "muted you" }, " (you)") : ""),
-      el("span", { class: "climbed" }, `${s} ${s === 1 ? "set" : "sets"}`)))));
-  }
+  $("invite-circle").textContent = `"${circle.name}"`;
+  const link = siteUrl({ c: circle.invite_code });
+  $("invite-text").value = `Join my pushup circle "${circle.name}" on ${config.appName}. Open this link and type your name: ${link}`;
+  $("device-link").value = siteUrl({ p: api.token() });
+}
+function closeMenu() {
+  $("circle-menu").hidden = true;
+  $("circle-button").setAttribute("aria-expanded", "false");
 }
 
-// The pages behind the links: #how, #past, #test, #day and #bridges. Any other address shows the main page.
-const PAGES = ["how", "past", "test", "day", "bridges"];
+// The pages behind the links. Any other address shows the main page.
+const PAGES = ["how", "past", "test", "day", "invite", "new", "device"];
+// The pages a person can open with no circle yet.
+const OPEN_PAGES = ["new"];
 function showPage() {
-  const page = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : null;
-  $("home").hidden = Boolean(page);
+  closeMenu();
+  let page = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : null;
+  const joining = !$("page-join").hidden;
+  if (!circle && !OPEN_PAGES.includes(page)) page = null;
+  if (page === "new" && !canCreate) page = null;
+  $("menu-new").hidden = !canCreate;
+  $("welcome-new").hidden = !canCreate;
+  $("home").hidden = Boolean(page) || !circle;
+  $("page-welcome").hidden = Boolean(page) || Boolean(circle) || joining;
   for (const p of PAGES) $(`page-${p}`).hidden = p !== page;
+  if (page === "new") $("new-my-name").value ||= knownName() || (circles[0] && circles[0].my_name) || "";
+  // A "Copied" line is for the tap that made it, not for the next visit to the page.
+  for (const id of ["invite-status", "device-status"]) $(id).textContent = "";
   if (page) $(`page-${page}`).querySelector("h2").focus();
 }
 
+// The entries that summarize reads: pushups and swaps. Other exercises stay out.
+const pushupEntries = () => (circleData ? circleData.entries.filter((e) => !e.exercise || PUSHUP_EXERCISES.includes(e.exercise) || isSwap(e.exercise)) : []);
+
 function render() {
+  renderMenu();
+  renderWhatsNew();
   if (!summary) return;
+  const weeks = circleWeeks();
   const current = summary.weeks.at(-1);
   if (current) {
-    const which = current.season === null ? `Week ${current.week}` : `Season ${current.season}, week ${current.seasonWeek} of ${SEASON_WEEKS}`;
-    $("week-label").textContent = `${which} · ${dayDate(current.from)} to ${dayDate(current.to)}`;
+    // A season is the person's training cycle, not the circle's, so the header shows only the week (Nick, 2026-12-22).
+    // The person's card says when it is retest week.
+    $("week-label").textContent = `This week: ${shortRange(current.from, current.to)}`;
   } else {
     const w1 = weekRange(1, config.startDate);
     $("week-label").textContent = `Starts ${dayDate(w1.from)}`;
   }
-  if (!knownName()) renderNameSelect();
+  // Feet are for the mountain game. A disc golf circle gets its own words (D23).
+  $("swap-note").textContent = circle && circle.game === "disc-golf"
+    ? "A swap counts as one set, so it is one throw."
+    : "A swap counts as one set, so it is one step. It adds no feet.";
+  renderRules();
   renderMe();
   renderMoments();
   renderGroup(current);
-  renderReveal(summary.weeks, summary.seasons);
-  renderHistory(summary.weeks, summary.seasons);
+  renderGame(current);
+  renderReveal(weeks, summary.seasons);
+  renderHistory(weeks, summary.seasons);
   renderPages();
-  renderBridges(current);
 }
 
+const MESSAGES = {
+  name_taken: "That name is already in this circle. If it's you, open your personal link. If not, add your last initial, for example Mike R.",
+  bad_name: "Enter a name of 1 to 40 characters.",
+  unknown_circle: "This invite link does not work. Ask for a new one.",
+  not_allowed: "You can't start a circle yet.",
+  unknown_person: "This device has an old link. Open your personal link again.",
+  not_a_member: "You are not in this circle.",
+  bad_reps: "Enter a whole number, 1 or more.",
+  bad_date: "Pick a day that is not in the future.",
+};
+const message = (err) => MESSAGES[err.message] || err.message;
+
+// Load the circles of the person and the state of the circle on the page.
 async function refresh() {
   try {
-    const entries = await store.list();
-    lastEntries = entries;
-    const pushups = entries.filter((e) => !e.exercise || PUSHUP_EXERCISES.includes(e.exercise));
-    summary = summarize(pushups, localDate(), config);
+    if (!api.token()) {
+      circles = [];
+      circle = null;
+    } else {
+      circles = await api.myCircles();
+      if (!demo) canCreate = await api.canCreate().catch(() => false);
+      const want = storageGet(CIRCLE_KEY);
+      circle = circles.find((c) => c.id === want) || circles[0] || null;
+    }
+    if (circle) {
+      circleData = await api.circleState(circle.invite_code);
+      summary = summarize(pushupEntries(), localDate(), config);
+    } else {
+      circleData = null;
+      summary = null;
+    }
     $("error").hidden = true;
+    showPage();
     render();
   } catch (err) {
-    lastEntries = null;
-    $("error").textContent = `Could not load the log: ${err.message}`;
+    $("error").textContent = `Could not load: ${message(err)}`;
     $("error").hidden = false;
   }
 }
 
-// After a save with no reply: check whether the entry reached the log anyway.
-async function landed(entry) {
-  if (!lastEntries) return false;
-  const same = (e) => e.name === entry.name && e.date === entry.date && e.reps === entry.reps && (e.exercise || "pushups") === (entry.exercise || "pushups");
-  const before = lastEntries.filter(same).length;
-  try {
-    return (await store.list()).filter(same).length > before;
-  } catch {
-    return false;
-  }
+async function switchTo(id) {
+  storageSet(CIRCLE_KEY, id);
+  lastLogged = null;
+  $("form-status").textContent = "";
+  if (game && game.controls) game.controls.destroy();
+  game = null;
+  $("game").replaceChildren();
+  await refresh();
 }
 
-// Save one entry and load the log again. Returns true if the entry is in the log.
-async function save(entry, button) {
-  const status = $("form-status");
+// Run one write and load again. Returns true if it is saved.
+async function run(write, button, status = $("form-status")) {
   button.disabled = true;
   status.textContent = "Saving…";
   try {
-    try {
-      await store.add(entry);
-    } catch (err) {
-      if (!err.unconfirmed || !(await landed(entry))) throw err;
-    }
-    currentName = entry.name;
-    storageSet(NAME_KEY, currentName);
+    await write();
     await refresh();
     return true;
   } catch (err) {
     status.textContent = err.unconfirmed
-      ? "Couldn't confirm your reps were saved. Refresh the page and check the board before you log them again."
-      : `Not saved: ${err.message}`;
+      ? "No connection. Your set may not be saved. Tap the button again: it won't count twice."
+      : `Not saved: ${message(err)}`;
     return false;
   } finally {
     button.disabled = false;
   }
 }
 
+// The entry of the last save that got no reply. Saving the same entry again reuses
+// its client id, so the database stores it once (D13).
+let pending = null;
+function withClientId(entry) {
+  const key = JSON.stringify([entry.date, entry.reps, entry.exercise]);
+  if (!pending || pending.key !== key) pending = { key, clientId: newClientId() };
+  return { ...entry, clientId: pending.clientId };
+}
+async function save(entry, button) {
+  const withId = withClientId(entry);
+  const ok = await run(() => api.log(withId), button);
+  if (ok) pending = null;
+  return ok;
+}
+
 // Show the message and put the cursor in the field that has the problem.
-function fail(message, id) {
-  $("form-status").textContent = message;
+function fail(text, id) {
+  $("form-status").textContent = text;
   $(id).setAttribute("aria-invalid", "true");
   $(id).focus();
 }
 
 // "Logged 13. Undo." The Undo button takes back the entry just logged.
-function showLogged(entry) {
+function showLogged(entry, text) {
   lastLogged = entry;
   const undo = el("button", { type: "button", class: "link" }, "Undo");
   undo.addEventListener("click", async () => {
     if (lastLogged !== entry) return;
     lastLogged = null;
-    if (await save({ ...entry, reps: -entry.reps }, undo)) $("form-status").textContent = `Took off ${entry.reps}.`;
+    if (await save({ ...entry, reps: -entry.reps }, undo)) $("form-status").textContent = isSwap(entry.exercise) ? "Took the swap back." : `Took off ${entry.reps}.`;
   });
-  $("form-status").replaceChildren(`Logged ${entry.reps}. `, undo, ".");
+  $("form-status").replaceChildren(`${text} `, undo, ".");
 }
 
-// The main form: reps for today.
+// The main form: reps for today, or a swap.
 $("log-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const known = knownName();
-  const picked = $("new-name").value.trim();
   const reps = Number($("reps").value);
-  for (const id of ["new-name", "reps"]) $(id).removeAttribute("aria-invalid");
-  if (!known && !picked) return fail("Enter your name.", "new-name");
-  // A new name that is already on the board would add reps to that person's row.
-  const taken = known ? null : summary && summary.names.find((n) => n.toLowerCase() === picked.toLowerCase());
-  if (taken) return fail(`${taken} is already in the challenge. If that's you, pick your name from the list. If not, add your last initial, for example ${taken} R.`, "new-name");
-  if (!Number.isInteger(reps) || reps < 1) return fail("Enter a whole number of pushups, 1 or more.", "reps");
+  $("reps").removeAttribute("aria-invalid");
+  const swap = swapChoice();
+  if (swap === "") {
+    const other = document.querySelector('input[name="swap"][value="other"]').checked;
+    return fail(other ? "Type the exercise in the box, or tap Back to pushups." : "Pick what you did instead, or tap Back to pushups.", other ? "swap-other" : "swap-choices");
+  }
+  if (!Number.isInteger(reps) || reps < 1) return fail("Enter a whole number, 1 or more.", "reps");
+  if (swap !== null) {
+    // A swap counts as one set and is never a test (D11).
+    const entry = { date: localDate(), reps, exercise: `${SWAP}${swap}` };
+    if (!(await save(entry, $("submit")))) return;
+    $("reps").value = "";
+    setSwapMode(false);
+    showLogged(entry, `Logged ${reps} ${swap.toLowerCase()}. It counts as 1 set.`);
+    return;
+  }
   // A person with no test logs their first set as their test.
-  const before = known && summary ? summary.lastMaxes[known] : null;
-  const entry = { name: known || picked, date: localDate(), reps, exercise: exerciseForSet(known || picked, summary ? summary.tests : {}, localDate(), config) };
+  const before = summary.lastMaxes[known] || null;
+  const entry = { date: localDate(), reps, exercise: exerciseForSet(known, summary.tests, localDate(), config) };
   if (!(await save(entry, $("submit")))) return;
   $("reps").value = "";
-  $("new-name").value = "";
   if (entry.exercise === TEST_EXERCISE) {
     // A test has no Undo, as on the test page: a negative test entry would not remove it.
     lastLogged = null;
-    $("form-status").textContent = testSaved(reps, before, "Your target starts today. Wrong number? Save a new test on the Max-reps test page.");
+    $("form-status").textContent = testSaved(reps, before, "Your sets start from this test today. Wrong number? Save a new test on the Max-reps test page.");
   } else {
-    showLogged(entry);
+    showLogged(entry, `Logged ${reps}.`);
   }
 });
+
+$("swap-link").addEventListener("click", () => {
+  setSwapMode(true);
+  document.querySelector('input[name="swap"]').focus();
+});
+$("swap-cancel").addEventListener("click", () => setSwapMode(false));
+for (const r of document.querySelectorAll('input[name="swap"]')) {
+  r.addEventListener("change", () => {
+    $("swap-other-label").hidden = r.value !== "other" || !r.checked;
+    if (r.value === "other" && r.checked) $("swap-other").focus();
+    renderMe();
+  });
+}
+$("swap-other").addEventListener("input", renderMe);
 
 // The test page: one max-reps test, dated today. A season test sets the target. A BEST test
 // offers one choice: keep the sets, or set new ones from it. Leaving the page keeps the sets.
@@ -679,13 +897,13 @@ $("test-form").addEventListener("submit", async (event) => {
   $("test-reps").removeAttribute("aria-invalid");
   if (!Number.isInteger(reps) || reps < 1) return fail("Enter a whole number of pushups, 1 or more.", "test-reps");
   const known = knownName();
-  const before = summary ? summary.lastMaxes[known] : null;
-  const exercise = testExercise(summary ? summary.tests[known] || [] : [], localDate(), config);
-  if (!(await save({ name: known, date: localDate(), reps, exercise }, $("test-submit")))) return;
+  const before = summary.lastMaxes[known] || null;
+  const exercise = testExercise(summary.tests[known] || [], localDate(), config);
+  if (!(await save({ date: localDate(), reps, exercise }, $("test-submit")))) return;
   $("test-reps").value = "";
   lastLogged = null;
   if (exercise === TEST_EXERCISE) {
-    $("form-status").textContent = testSaved(reps, before, "Your target changes from today.");
+    $("form-status").textContent = testSaved(reps, before, before ? "Your sets change from today." : "Your sets start from this test today.");
     location.hash = "";
     return;
   }
@@ -696,29 +914,31 @@ function offerChoice(name, reps, before) {
   const box = $("test-choice");
   const oldSet = summary.setSizes[name];
   const newSet = Math.max(1, Math.round(reps * config.setShare));
-  const keep = el("button", { type: "button", class: "secondary" }, `Keep my sets (about ${oldSet})`);
+  const keepSets = el("button", { type: "button", class: "secondary" }, `Keep my sets (about ${oldSet})`);
   const change = el("button", { type: "button" }, `New sets from this test (about ${newSet})`);
-  keep.addEventListener("click", () => {
+  keepSets.addEventListener("click", () => {
     box.hidden = true;
+    $("test-form").hidden = false;
     $("test-last").hidden = false;
     $("form-status").textContent = `Your sets stay at about ${oldSet}.`;
     location.hash = "";
   });
   change.addEventListener("click", async () => {
-    keep.disabled = true;
-    if (!(await save({ name, date: localDate(), reps, exercise: TARGET_EXERCISE }, change))) {
-      keep.disabled = false;
+    keepSets.disabled = true;
+    if (!(await save({ date: localDate(), reps, exercise: TARGET_EXERCISE }, change))) {
+      keepSets.disabled = false;
       return;
     }
     box.hidden = true;
+    $("test-form").hidden = false;
     $("test-last").hidden = false;
     $("form-status").textContent = `Your new sets: about ${newSet}, starting today.`;
     location.hash = "";
   });
   box.replaceChildren(
-    el("p", { class: before && reps > before.reps ? "good" : "" }, testSaved(reps, before, "It's on the leaderboard.")),
+    el("p", { class: before && reps > before.reps ? "good" : "" }, testSaved(reps, before, "It is in the Max reps this season table.")),
     el("p", {}, "Choose once. You can't change it later. If you leave this page, your sets stay as they are."),
-    el("div", { class: "choice" }, change, keep),
+    el("div", { class: "choice" }, change, keepSets),
   );
   $("test-form").hidden = true;
   $("test-last").hidden = true;
@@ -730,7 +950,7 @@ window.addEventListener("hashchange", () => {
   if ($("test-choice").hidden) return;
   $("test-choice").hidden = true;
   $("test-last").hidden = false;
-  $("test-form").hidden = !knownName();
+  $("test-form").hidden = false;
 });
 
 // The "Another day" page: reps for an earlier day, or reps to take off.
@@ -745,70 +965,203 @@ $("day-form").addEventListener("submit", async (event) => {
   // Phone number pads have no minus key, so the checkbox makes the number negative.
   const reps = $("take-off").checked ? -typed : typed;
   if (reps > 0 && !hasTestFor(summary.tests[knownName()] || [], date, config)) return fail("Log your max-reps test for that season first, on the main page or the Max-reps test page.", "day-reps");
-  if (!(await save({ name: knownName(), date, reps, exercise: "pushups" }, $("day-submit")))) return;
+  if (!(await save({ date, reps, exercise: "pushups" }, $("day-submit")))) return;
   $("day-reps").value = "";
   lastLogged = null;
-  if (date < config.startDate) $("form-status").textContent = `Saved, but reps before ${prettyDate(config.startDate)} do not count.`;
+  if (date < circle.start_date) $("form-status").textContent = `Saved, but this circle shows sets from ${prettyDate(circle.start_date)}.`;
   else $("form-status").textContent = reps < 0 ? `Took off ${-reps} for ${prettyDate(date)}.` : `Saved ${reps} for ${prettyDate(date)}.`;
   location.hash = "";
-});
-// The #bridges page: one set of glute bridges, dated today.
-$("bridges-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const reps = Number($("bridges-reps").value);
-  const status = $("bridges-status");
-  $("bridges-reps").removeAttribute("aria-invalid");
-  if (!Number.isInteger(reps) || reps < 1) {
-    status.textContent = "Enter a whole number of glute bridges, 1 or more.";
-    $("bridges-reps").setAttribute("aria-invalid", "true");
-    $("bridges-reps").focus();
-    return;
-  }
-  if (!(await save({ name: knownName(), date: localDate(), reps, exercise: BRIDGES }, $("bridges-submit")))) {
-    status.textContent = $("form-status").textContent;
-    return;
-  }
-  $("bridges-reps").value = "";
-  $("form-status").textContent = "";
-  status.textContent = `Logged a set of ${reps}: 1 step up.`;
 });
 $("take-off").addEventListener("change", () => {
   $("day-submit").textContent = $("take-off").checked ? "Take off reps" : "Log reps";
 });
 
-function choose(name) {
-  currentName = name;
-  storageSet(NAME_KEY, name);
-  lastLogged = null;
-  $("form-status").textContent = "";
-  render();
+// A person who joins or starts a circle in this release is new: the release note is for the friends from before.
+function skipWhatsNew() {
+  storageSet(SEEN_KEY, whatsNew.date);
+  $("whats-new").hidden = true;
 }
-$("name-select").addEventListener("change", () => {
-  if ($("name-select").value !== NEW_NAME) choose($("name-select").value);
-});
-$("switch-name").addEventListener("click", () => choose(""));
 
-$("demo-banner").hidden = Boolean(config.scriptUrl);
+// The join page: an invite link is the site address plus ?c=<invite_code>.
+const inviteCode = params.get("c");
+const JOIN_GAME = {
+  "disc-golf": "This circle plays disc golf: each set you log is a throw.",
+  mountain: "This circle climbs a mountain: each set you log is a step to the summit.",
+};
+// The join page names the circle and its game before the person joins (D26).
+// With no reply, the page keeps its general words and the person can still join.
+async function namePreview() {
+  try {
+    const { name, game } = await api.preview(inviteCode);
+    $("join-title").textContent = `You're invited to ${name}`;
+    if (JOIN_GAME[game]) {
+      $("join-game").textContent = JOIN_GAME[game];
+      $("join-game").hidden = false;
+    }
+  } catch (err) {
+    if (err.message !== "unknown_circle") return;
+    $("join-title").textContent = "This invite link does not work";
+    $("join-intro").textContent = "Ask the person who sent it for a new invite link.";
+    $("join-form").hidden = true;
+  }
+}
+async function showJoin() {
+  if (!inviteCode) return false;
+  if (api.token()) {
+    try {
+      const mine = await api.myCircles();
+      const found = mine.find((c) => c.invite_code === inviteCode);
+      if (found) {
+        // Already in it: show it, and drop the code from the address.
+        storageSet(CIRCLE_KEY, found.id);
+        keep.set(api.token());
+        return false;
+      }
+      // A known person joins with one tap: the name of their newest circle is filled in.
+      const name = mine.length ? mine.at(-1).my_name : "";
+      $("join-name").value = name;
+      if (name) $("join-intro").textContent = `Join as ${name}, or change the name for this circle. Your sets count in every circle you are in.`;
+    } catch { /* an old token: join as a new person */ }
+  }
+  await namePreview();
+  $("page-join").hidden = false;
+  $("page-welcome").hidden = true;
+  $("week-label").hidden = true;
+  return true;
+}
+$("join-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const status = $("join-status");
+  const name = $("join-name").value.trim();
+  $("join-name").removeAttribute("aria-invalid");
+  if (!name) {
+    status.textContent = "Enter your name.";
+    $("join-name").setAttribute("aria-invalid", "true");
+    $("join-name").focus();
+    return;
+  }
+  $("join-submit").disabled = true;
+  status.textContent = "Joining…";
+  try {
+    let reply;
+    try {
+      reply = await api.join(inviteCode, name);
+    } catch (err) {
+      // An old token on this device: join as a new person.
+      if (err.message !== "unknown_person") throw err;
+      storageSet(TOKEN_KEY, "");
+      reply = await api.join(inviteCode, name);
+    }
+    storageSet(CIRCLE_KEY, reply.circle_id);
+    skipWhatsNew();
+    $("page-join").hidden = true;
+    status.textContent = "";
+    await refresh();
+  } catch (err) {
+    status.textContent = message(err);
+    $("join-name").setAttribute("aria-invalid", "true");
+  } finally {
+    $("join-submit").disabled = false;
+  }
+});
+
+// The new circle form.
+$("new-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const status = $("new-status");
+  const name = $("new-circle-name").value.trim();
+  const myName = $("new-my-name").value.trim();
+  const picked = document.querySelector('input[name="game"]:checked').value;
+  if (!name || !myName) {
+    status.textContent = "Enter a name for the circle and your name.";
+    return;
+  }
+  $("new-submit").disabled = true;
+  status.textContent = "Starting…";
+  try {
+    const reply = await api.createCircle(name, picked, myName);
+    storageSet(CIRCLE_KEY, reply.circle.id);
+    skipWhatsNew();
+    $("new-circle-name").value = "";
+    status.textContent = "";
+    $("page-join").hidden = true;
+    await refresh();
+    location.hash = "#invite";
+  } catch (err) {
+    status.textContent = `Not started: ${message(err)}`;
+  } finally {
+    $("new-submit").disabled = false;
+  }
+});
+
+// Copy a text, or select it so the person can copy it.
+async function copy(textarea, status, done) {
+  try {
+    await navigator.clipboard.writeText(textarea.value);
+    status.textContent = done;
+  } catch {
+    textarea.focus();
+    textarea.select();
+    status.textContent = "Selected. Copy it with your device's Copy command.";
+  }
+}
+$("invite-copy").addEventListener("click", () => copy($("invite-text"), $("invite-status"), "Copied. Paste it into a text."));
+$("device-copy").addEventListener("click", () => copy($("device-link"), $("device-status"), "Copied. Open it on the other device."));
+
+$("circle-button").addEventListener("click", () => {
+  const open = $("circle-menu").hidden;
+  $("circle-menu").hidden = !open;
+  $("circle-button").setAttribute("aria-expanded", String(open));
+});
+
+$("demo-banner").hidden = !demo;
 $("clear-demo").addEventListener("click", () => {
   try { localStorage.removeItem(DEMO_KEY); } catch { /* nothing stored */ }
-  $("form-status").textContent = demoSeed ? "Demo entries reset to the starting copy." : "Demo entries cleared.";
-  refresh();
+  location.reload();
 });
 // With a seed file, the banner gets one button for each test person.
-if (demoSeed) {
-  const buttons = demoSeed.profiles.map((p) => {
+if (demo && demoSeed) {
+  const people = memory.state.memberships;
+  const buttons = (demoSeed.profiles || []).map((p) => {
     const button = el("button", { type: "button", class: "secondary", style: "margin: 0 6px 6px 0" }, p.label);
-    button.addEventListener("click", () => choose(p.name));
+    button.addEventListener("click", () => {
+      const m = people.find((x) => sameName(x.name, p.name));
+      const person = m && memory.state.people.find((x) => x.id === m.person_id);
+      if (!person) {
+        $("form-status").textContent = `${p.name} has no entries in the demo.`;
+        return;
+      }
+      keep.set(person.token);
+      storageSet(CIRCLE_KEY, "demo");
+      lastLogged = null;
+      $("form-status").textContent = "";
+      refresh();
+    });
     return button;
   });
   $("demo-banner").append(el("p", {}, "This preview starts from a copy of the real log. View the page as:"), el("p", {}, ...buttons));
 }
 if (todayOverride) $("demo-banner").append(el("p", {}, `Showing the page as of ${dayDate(todayOverride)}.`));
 
+// A visitor who used the page before 1.0 has an old name and no token.
+$("welcome-moved").hidden = Boolean(api.token()) || !storageGet(OLD_NAME_KEY);
+// That visitor needs their personal link, not an invite, so the invite line goes.
+$("welcome-join").hidden = !$("welcome-moved").hidden;
+
+// A token from storage goes into the address too (D19), so a Home Screen icon added now opens with it.
+if (!demo && api.token() && !params.get("p") && !params.get("c")) keep.set(api.token());
+
+document.title = config.appName;
+$("app-name").textContent = config.appName;
 window.addEventListener("hashchange", showPage);
-$("date").value = localDate();
+// The page is for an earlier day, so it starts at yesterday.
+$("date").value = isoDaysAgo(1);
 $("date").max = localDate();
 renderRules();
 renderWhatsNew();
-showPage();
-refresh();
+if (!(await showJoin())) {
+  showPage();
+  refresh();
+} else {
+  showPage();
+}

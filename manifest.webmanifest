@@ -1,7 +1,6 @@
 {
   "name": "Pushup Challenge",
   "short_name": "Pushups",
-  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f6f5f2",

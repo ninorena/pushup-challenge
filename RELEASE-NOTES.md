@@ -2,6 +2,27 @@
 
 What changed on the site, newest first. The newest entry also shows in the "What's new" box on the page (`whats-new.js`).
 
+## 2026-12-28: Version 1.0, a small Christmas present
+
+<!-- Draft by Claude, 2026-12-22. Nick has not approved this text. -->
+
+Thank you for sticking with the challenge through the first versions. This one is for you.
+
+**Do this one time**
+
+- Keep the personal link that Nick texted you. It brings you back with all your history, on any phone or computer.
+- Keep that link private. Anyone who has it can log sets as you.
+- If you have the icon on your home screen, delete it. Then open your link and add the icon again from that page.
+
+**What is new**
+
+- Our circle plays disc golf at Aquatic Park now. Each set is one throw.
+- Medals start Monday, Dec 28: 5 sets in a week is bronze, 10 is silver, and 15 is gold. Sets count from your reps, so log them the way you always have.
+- The board no longer shows a weekly target for each person. It shows your sets and your medal, and your card shows the sets to your next medal.
+- Pushups not feeling good? Tap the link under the button that logs your set, and log a set of squats, lunges, pull-ups, sit-ups or another exercise. It counts as one set.
+- The glute bridges page is gone. To log glute bridges, tap that link, pick "Another exercise" and type it.
+- To invite someone, tap the circle name at the top, then "Invite people to this circle". Don't share the address of your own page, because it is your private link.
+
 ## 2026-12-21: Sunday is max-reps day, and you can cheer each other
 
 **Sunday max-reps test (optional)**
